@@ -8,16 +8,42 @@ UPDATES_DIR="/usr/lib/modules/${KREL}/updates"
 BUILD_DIR="/tmp/rtw8723de-fix-build"
 DRY_RUN=0
 
-if [[ "${1:-}" == "--dry-run" ]]; then
-    DRY_RUN=1
-    echo "==> Running in --dry-run mode (no files will be installed to ${UPDATES_DIR})."
-elif [[ "${1:-}" == "--uninstall" ]]; then
-    echo "Removing patched modules from ${UPDATES_DIR}..."
-    for mod in btusb btrtl btmtk btintel btbcm rtw88_core rtw88_pci; do sudo rm -f "${UPDATES_DIR}/${mod}.ko"; done
-    sudo depmod -a
-    echo "Done. Stock kernel modules restored."
-    exit 0
-fi
+show_usage() {
+    printf '%s\n' \
+        "Usage: ./install.sh <mode>" \
+        "" \
+        "Available modes:" \
+        "  --install     Detect Realtek USB ID, compile, and install patched kernel modules" \
+        "  --dry-run     Detect Realtek USB ID and test compilation without installing" \
+        "  --uninstall   Remove patched modules from ${UPDATES_DIR} and restore stock drivers" \
+        "  --help        Show this help message"
+}
+
+case "${1:-}" in
+    --install|-i)
+        ;;
+    --dry-run)
+        DRY_RUN=1
+        echo "==> Running in --dry-run mode (no files will be installed to ${UPDATES_DIR})."
+        ;;
+    --uninstall)
+        echo "Removing patched modules from ${UPDATES_DIR}..."
+        for mod in btusb btrtl btmtk btintel btbcm rtw88_core rtw88_pci; do sudo rm -f "${UPDATES_DIR}/${mod}.ko"; done
+        sudo depmod -a
+        echo "Done. Stock kernel modules restored."
+        exit 0
+        ;;
+    --help|-h|"")
+        show_usage
+        exit 0
+        ;;
+    *)
+        echo "Error: Unknown mode '${1}'"
+        echo ""
+        show_usage
+        exit 1
+        ;;
+esac
 
 KSERIES="$(echo "${KREL}" | cut -d'.' -f1,2)"
 if [[ "${KSERIES}" != "7.2" && "${KSERIES}" != "7.3" ]]; then
