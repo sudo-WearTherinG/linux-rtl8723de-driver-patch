@@ -923,7 +923,9 @@ diff --git a/drivers/net/wireless/realtek/rtw88/ps.c b/drivers/net/wireless/real
 <h3>Installation</h3>
 
 <pre><code>chmod +x install.sh
-./install.sh</code></pre>
+./install.sh             # show available modes
+./install.sh --dry-run   # optional: test USB ID detection &amp; build without installing
+./install.sh --install   # compile and install patched kernel modules</code></pre>
 
 <div class="panel warning">
     <strong>Important: First Boot After Installation</strong>
@@ -971,4 +973,3 @@ diff --git a/drivers/net/wireless/realtek/rtw88/ps.c b/drivers/net/wireless/real
 </div>
 </body>
 </html>
-
