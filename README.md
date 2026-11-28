@@ -113,11 +113,10 @@ Controlled testing across cold boots and consecutive warm reboots established th
 ## 5. Final Verified Kernel Patch (v7.2.15)
 
 ```diff
-diff --git a/drivers/bluetooth/btusb.c b/drivers/bluetooth/btusb.c
-index bf9a93d..8dd07fe 100644
---- a/drivers/bluetooth/btusb.c
-+++ b/drivers/bluetooth/btusb.c
-@@ -990,6 +990,7 @@ struct qca_dump_info {
+diff -Naur orig/src/drivers/bluetooth/btusb.c patched/src/drivers/bluetooth/btusb.c
+--- a/drivers/bluetooth/btusb.c	2026-11-29 04:07:31.787711641 +0530
++++ b/drivers/bluetooth/btusb.c	2026-11-29 04:07:31.830374435 +0530
+@@ -990,6 +990,7 @@
  #define BTUSB_HW_SSR_ACTIVE	17
  #define BTUSB_WAKEUP_BROKEN	18
  #define BTUSB_RESET		19
@@ -125,7 +124,7 @@ index bf9a93d..8dd07fe 100644
  
  struct btusb_data {
  	struct hci_dev       *hdev;
-@@ -2047,6 +2048,7 @@ static int btusb_open(struct hci_dev *hdev)
+@@ -2047,6 +2048,7 @@
  	}
  
  	data->intf->needs_remote_wakeup = 1;
@@ -133,7 +132,23 @@ index bf9a93d..8dd07fe 100644
  
  	if (test_and_set_bit(BTUSB_INTR_RUNNING, &data->flags))
  		goto done;
-@@ -4805,10 +4807,37 @@ static void btusb_coredump(struct device *dev)
+@@ -4435,8 +4437,13 @@
+ 		hdev->reset = btusb_rtl_reset;
+ 		hdev->hw_error = btusb_rtl_hw_error;
+ 
+-		/* Realtek devices need to set remote wakeup on auto-suspend */
+-		set_bit(BTUSB_WAKEUP_AUTOSUSPEND, &data->flags);
++		if (le16_to_cpu(data->udev->descriptor.idVendor) == 0x0bda &&
++		    le16_to_cpu(data->udev->descriptor.idProduct) == 0xb009) {
++			usb_disable_autosuspend(data->udev);
++		} else {
++			/* Realtek devices need to set remote wakeup on auto-suspend */
++			set_bit(BTUSB_WAKEUP_AUTOSUSPEND, &data->flags);
++		}
+ 		set_bit(BTUSB_USE_ALT3_FOR_WBS, &data->flags);
+ 	}
+ 
+@@ -4805,10 +4812,37 @@
  }
  #endif
  
@@ -171,39 +186,34 @@ index bf9a93d..8dd07fe 100644
  	.suspend	= pm_ptr(btusb_suspend),
  	.resume		= pm_ptr(btusb_resume),
  	.id_table	= btusb_table,
-diff --git a/drivers/net/wireless/realtek/rtw88/pci.c b/drivers/net/wireless/realtek/rtw88/pci.c
-index 69f2840..77e3524 100644
---- a/drivers/net/wireless/realtek/rtw88/pci.c
-+++ b/drivers/net/wireless/realtek/rtw88/pci.c
-@@ -1910,14 +1910,29 @@ void rtw_pci_shutdown(struct pci_dev *pdev)
- {
- 	struct ieee80211_hw *hw = pci_get_drvdata(pdev);
- 	struct rtw_dev *rtwdev;
-+	struct rtw_pci *rtwpci;
- 	const struct rtw_chip_info *chip;
- 
- 	if (!hw)
- 		return;
- 
- 	rtwdev = hw->priv;
-+	rtwpci = (struct rtw_pci *)rtwdev->priv;
- 	chip = rtwdev->chip;
- 
-+	mutex_lock(&rtwdev->mutex);
-+	if (test_bit(RTW_FLAG_POWERON, rtwdev->flags)) {
-+		clear_bit(RTW_FLAG_RUNNING, rtwdev->flags);
-+		clear_bit(RTW_FLAG_FW_RUNNING, rtwdev->flags);
-+		rtw_enter_ips(rtwdev);
-+		clear_bit(RTW_FLAG_POWERON, rtwdev->flags);
-+	}
-+	else
-+		rtw_hci_link_ps(rtwdev, false);
-+	mutex_unlock(&rtwdev->mutex);
-+
-+	rtw_pci_disable_interrupt(rtwdev, rtwpci);
-+
+diff -Naur orig/src/drivers/net/wireless/realtek/rtw88/pci.c patched/src/drivers/net/wireless/realtek/rtw88/pci.c
+--- a/drivers/net/wireless/realtek/rtw88/pci.c	2026-11-29 04:07:31.788483089 +0530
++++ b/drivers/net/wireless/realtek/rtw88/pci.c	2026-11-27 14:09:56.000000000 +0530
+@@ -1921,8 +1921,13 @@
  	if (chip->ops->shutdown)
  		chip->ops->shutdown(rtwdev);
+ 
++	mutex_lock(&rtwdev->mutex);
++	rtw_enter_ips(rtwdev);
++	mutex_unlock(&rtwdev->mutex);
++
+ 	pci_set_power_state(pdev, PCI_D3hot);
+ }
++
+ EXPORT_SYMBOL(rtw_pci_shutdown);
+ 
+ MODULE_AUTHOR("Realtek Corporation");
+diff -Naur orig/src/drivers/net/wireless/realtek/rtw88/ps.c patched/src/drivers/net/wireless/realtek/rtw88/ps.c
+--- a/drivers/net/wireless/realtek/rtw88/ps.c	2026-11-29 04:07:31.788695996 +0530
++++ b/drivers/net/wireless/realtek/rtw88/ps.c	2026-11-27 14:09:56.000000000 +0530
+@@ -36,6 +36,7 @@
+ 
+ 	return 0;
+ }
++EXPORT_SYMBOL(rtw_enter_ips);
+ 
+ static void rtw_restore_port_cfg_iter(void *data, struct ieee80211_vif *vif)
+ {
 ```
 
 ### Post-Patch Verification Matrix
