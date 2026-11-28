@@ -484,7 +484,7 @@ while PCIe Wi-Fi remains active.
 <span class="new-label">NEW CODE</span>
 <pre><code>		if (le16_to_cpu(data-&gt;udev-&gt;descriptor.idVendor) == 0x0bda &amp;&amp;
 		    le16_to_cpu(data-&gt;udev-&gt;descriptor.idProduct) == 0xb009) {
-			enable_autosuspend = false;
+			usb_disable_autosuspend(data->udev);
 		} else {
 			/* Realtek devices need to set remote wakeup on auto-suspend */
 			set_bit(BTUSB_WAKEUP_AUTOSUSPEND, &amp;data-&gt;flags);
