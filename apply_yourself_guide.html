@@ -110,6 +110,31 @@ pre code {
 
 .file strong { color:var(--accent); }
 
+.note-box {
+    background:rgba(218, 54, 51, 0.08);
+    border:2px solid #d29922;
+    border-left:6px solid #cf222e;
+    border-radius:8px;
+    padding:16px 20px;
+    margin:22px 0;
+    box-shadow:0 2px 8px rgba(0,0,0,0.12);
+}
+
+.note-box .note-title {
+    display:inline-block;
+    background:#cf222e;
+    color:#ffffff;
+    font-weight:700;
+    font-size:0.82rem;
+    letter-spacing:0.04em;
+    text-transform:uppercase;
+    padding:3px 8px;
+    border-radius:4px;
+    margin-bottom:8px;
+}
+
+.note-box strong { color:var(--old); }
+
 .change {
     border:1px solid var(--border);
     border-radius:8px;
@@ -358,7 +383,8 @@ git sparse-checkout set drivers/bluetooth drivers/net/wireless/realtek/rtw88</co
 <code>drivers/bluetooth/btusb.c</code>
 <br>
 <strong>Location:</strong>
-Near the Bluetooth driver flag definitions, around line 990.
+Near the Bluetooth driver flag definitions.<br>
+<strong>Insertion point:</strong> Line 990
 </div>
 
 <p>
@@ -397,7 +423,8 @@ current boot session.
 <strong>Location:</strong>
 Inside <code>static int btusb_open(struct hci_dev *hdev)</code>,
 immediately after the assignment to
-<code>needs_remote_wakeup</code>.
+<code>needs_remote_wakeup</code>.<br>
+<strong>Insertion point:</strong> Line 2049
 </div>
 
 <div class="change">
@@ -436,7 +463,8 @@ should undergo the Bluetooth shutdown reset sequence.
 <code>drivers/bluetooth/btusb.c</code>
 <br>
 <strong>Location:</strong>
-Inside <code>btusb_probe()</code> under the <code>BTUSB_REALTEK</code> block, around line 4438.
+Inside <code>btusb_probe()</code> under the <code>BTUSB_REALTEK</code> block.<br>
+<strong>Insertion point:</strong> Line 4438
 </div>
 
 <p>
@@ -469,6 +497,14 @@ Keeping the USB Bluetooth interface out of runtime autosuspend prevents the
 shared RTL8723DE power rail from wedging when Bluetooth is turned off before a
 warm reboot.
 </p>
+
+<div class="note-box">
+<span class="note-title">[ Important ] Check Your USB ID Before Compiling</span><br>
+<strong>Using a different Realtek combo card (e.g., RTL8822BE or RTL8821CE)?</strong><br>
+This check grants your specific USB adapter an autosuspend exception. If the IDs do not match your card, warm reboots after turning Bluetooth OFF mid-session will still fail. Run <code>lsusb</code> to verify your adapter's Vendor and Product IDs (standard RTL8723DE cards report <code>0bda:b009</code>), and replace <code>0x0bda</code> and <code>0xb009</code> only if your output shows different IDs.<br><br>
+<strong>Example <code>lsusb</code> output:</strong><br>
+<code>Bus 001 Device 003: ID 0bda:b009 Realtek Semiconductor Corp. Realtek Bluetooth 4.2 Adapter</code>
+</div>
 </section>
 
 <section id="bt-shutdown">
@@ -480,7 +516,8 @@ warm reboot.
 <br>
 <strong>Location:</strong>
 Immediately before the declaration of
-<code>static struct usb_driver btusb_driver</code>.
+<code>static struct usb_driver btusb_driver</code>.<br>
+<strong>Insertion point:</strong> Line 4808
 </div>
 
 <p>
@@ -564,7 +601,9 @@ replacement location.
 
 <div class="file">
 <strong>Files:</strong>
-<code>drivers/net/wireless/realtek/rtw88/ps.c</code> &amp; <code>drivers/net/wireless/realtek/rtw88/pci.c</code>
+<code>drivers/net/wireless/realtek/rtw88/ps.c</code> &amp; <code>drivers/net/wireless/realtek/rtw88/pci.c</code><br>
+<strong>Insertion point:</strong> Line 34 → ps.c<br>
+<strong>Insertion point:</strong> Line 1909 → pci.c
 </div>
 
 <div class="change">
@@ -722,4 +761,3 @@ sudo depmod -a</code></pre>
 </main>
 </body>
 </html>
-
