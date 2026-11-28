@@ -246,4 +246,4 @@ All three modules should resolve to /lib/modules/$(uname -r)/updates/.
 ./install.sh --uninstall
 ```
 
-> **Update (`0x0bda:0xb009` Autosuspend Quirk):** Also disables USB runtime autosuspend (`enable_autosuspend = false`) for `0x0bda:0xb009` in `btusb.c` so toggling Bluetooth off mid-session does not wedge the shared power rail across warm reboots.
+> **Update (`0x0bda:0xb009` Autosuspend Quirk):** Also disables USB runtime autosuspend (`usb_disable_autosuspend(data->udev)`) for `0x0bda:0xb009` in `btusb.c` so toggling Bluetooth off mid-session does not wedge the shared power rail across warm reboots.
