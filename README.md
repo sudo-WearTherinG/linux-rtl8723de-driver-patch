@@ -225,8 +225,9 @@ See REQUIREMENTS.txt to install matching kernel headers and build tools (base-de
 
 ```bash
 chmod +x install.sh
-unzip src.zip
-./install.sh
+./install.sh             # show available modes
+./install.sh --dry-run   # optional: test USB ID detection & build without installing
+./install.sh --install   # compile and install patched kernel modules
 ```
 
 After installation completes, perform one full shutdown (power off completely) and power back on so the patched modules load cleanly.
