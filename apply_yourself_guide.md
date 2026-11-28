@@ -48,7 +48,7 @@ If `git apply` fails because surrounding lines changed in a newer kernel, open t
   ```c
 		if (le16_to_cpu(data->udev->descriptor.idVendor) == 0x0bda &&
 		    le16_to_cpu(data->udev->descriptor.idProduct) == 0xb009) {
-			enable_autosuspend = false;
+			usb_disable_autosuspend(data->udev);
 		} else {
 			/* Realtek devices need to set remote wakeup on auto-suspend */
 			set_bit(BTUSB_WAKEUP_AUTOSUSPEND, &data->flags);
