@@ -54,6 +54,12 @@ If `git apply` fails because surrounding lines changed in a newer kernel, open t
 			set_bit(BTUSB_WAKEUP_AUTOSUSPEND, &data->flags);
 		}
   ```
+  > [!IMPORTANT]
+  > **Using a different Realtek combo card (e.g., RTL8822BE or RTL8821CE)?** This check grants your specific USB adapter an autosuspend exception. If the IDs do not match your card, warm reboots after turning Bluetooth OFF mid-session will still fail. Run `lsusb` to verify your adapter's Vendor and Product IDs (standard RTL8723DE cards report `0bda:b009`), and replace `0x0bda` and `0xb009` only if your output shows different IDs.
+  >
+  > **Example `lsusb` output:**
+  > `Bus 001 Device 003: ID 0bda:b009 Realtek Semiconductor Corp. Realtek Bluetooth 4.2 Adapter`
+
 * **Find `static struct usb_driver btusb_driver`** (near the end of the file, around line 4810). Add `btusb_shutdown()` right above it, and register `.shutdown = btusb_shutdown,` inside `btusb_driver`:
   ```c
   static void btusb_shutdown(struct usb_interface *intf)
@@ -83,38 +89,36 @@ If `git apply` fails because surrounding lines changed in a newer kernel, open t
   }
   ```
 
-#### 2. `drivers/net/wireless/realtek/rtw88/pci.c`
-* **Find `void rtw_pci_shutdown(struct pci_dev *pdev)`** (near the bottom of the file, around line 1910) and replace its body with:
+#### 2. `drivers/net/wireless/realtek/rtw88/ps.c` & `drivers/net/wireless/realtek/rtw88/pci.c`
+* **In `drivers/net/wireless/realtek/rtw88/ps.c`** (at the end of `rtw_enter_ips()`, around line 38) — export `rtw_enter_ips` so `rtw88_pci` can call it:
+  ```c
+  	rtw_core_stop(rtwdev);
+  	rtw_hci_link_ps(rtwdev, true);
+
+  	return 0;
+  }
+  EXPORT_SYMBOL(rtw_enter_ips);
+  ```
+* **In `drivers/net/wireless/realtek/rtw88/pci.c`** (near the bottom of the file, around line 1910) — enter IPS under `rtwdev->mutex` before transitioning to `PCI_D3hot`:
   ```c
   void rtw_pci_shutdown(struct pci_dev *pdev)
   {
   	struct ieee80211_hw *hw = pci_get_drvdata(pdev);
   	struct rtw_dev *rtwdev;
-  	struct rtw_pci *rtwpci;
   	const struct rtw_chip_info *chip;
 
   	if (!hw)
   		return;
 
   	rtwdev = hw->priv;
-  	rtwpci = (struct rtw_pci *)rtwdev->priv;
   	chip = rtwdev->chip;
-
-  	mutex_lock(&rtwdev->mutex);
-  	if (test_bit(RTW_FLAG_POWERON, rtwdev->flags)) {
-  		clear_bit(RTW_FLAG_RUNNING, rtwdev->flags);
-  		clear_bit(RTW_FLAG_FW_RUNNING, rtwdev->flags);
-  		rtw_enter_ips(rtwdev);
-  		clear_bit(RTW_FLAG_POWERON, rtwdev->flags);
-  	}
-  	else
-  		rtw_hci_link_ps(rtwdev, false);
-  	mutex_unlock(&rtwdev->mutex);
-
-  	rtw_enter_ips(rtwdev, rtwpci);
 
   	if (chip->ops->shutdown)
   		chip->ops->shutdown(rtwdev);
+
+  	mutex_lock(&rtwdev->mutex);
+  	rtw_enter_ips(rtwdev);
+  	mutex_unlock(&rtwdev->mutex);
 
   	pci_set_power_state(pdev, PCI_D3hot);
   }
