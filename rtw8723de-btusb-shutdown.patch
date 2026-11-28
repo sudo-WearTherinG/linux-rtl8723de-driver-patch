@@ -1,6 +1,6 @@
 diff -Naur orig/src/drivers/bluetooth/btusb.c patched/src/drivers/bluetooth/btusb.c
---- a/drivers/bluetooth/btusb.c	2026-11-27 14:09:56.543077871 +0530
-+++ b/drivers/bluetooth/btusb.c	2026-11-27 05:10:40.000000000 +0530
+--- a/drivers/bluetooth/btusb.c	2026-11-29 04:07:31.787711641 +0530
++++ b/drivers/bluetooth/btusb.c	2026-11-29 04:07:31.830374435 +0530
 @@ -990,6 +990,7 @@
  #define BTUSB_HW_SSR_ACTIVE	17
  #define BTUSB_WAKEUP_BROKEN	18
@@ -25,7 +25,7 @@ diff -Naur orig/src/drivers/bluetooth/btusb.c patched/src/drivers/bluetooth/btus
 -		set_bit(BTUSB_WAKEUP_AUTOSUSPEND, &data->flags);
 +		if (le16_to_cpu(data->udev->descriptor.idVendor) == 0x0bda &&
 +		    le16_to_cpu(data->udev->descriptor.idProduct) == 0xb009) {
-+			enable_autosuspend = false;
++			usb_disable_autosuspend(data->udev);
 +		} else {
 +			/* Realtek devices need to set remote wakeup on auto-suspend */
 +			set_bit(BTUSB_WAKEUP_AUTOSUSPEND, &data->flags);
@@ -72,8 +72,8 @@ diff -Naur orig/src/drivers/bluetooth/btusb.c patched/src/drivers/bluetooth/btus
  	.resume		= pm_ptr(btusb_resume),
  	.id_table	= btusb_table,
 diff -Naur orig/src/drivers/net/wireless/realtek/rtw88/pci.c patched/src/drivers/net/wireless/realtek/rtw88/pci.c
---- a/drivers/net/wireless/realtek/rtw88/pci.c	2026-11-27 14:09:56.544506290 +0530
-+++ b/drivers/net/wireless/realtek/rtw88/pci.c	2026-11-27 14:09:56.588635250 +0530
+--- a/drivers/net/wireless/realtek/rtw88/pci.c	2026-11-29 04:07:31.788483089 +0530
++++ b/drivers/net/wireless/realtek/rtw88/pci.c	2026-11-27 14:09:56.000000000 +0530
 @@ -1921,8 +1921,13 @@
  	if (chip->ops->shutdown)
  		chip->ops->shutdown(rtwdev);
@@ -89,8 +89,8 @@ diff -Naur orig/src/drivers/net/wireless/realtek/rtw88/pci.c patched/src/drivers
  
  MODULE_AUTHOR("Realtek Corporation");
 diff -Naur orig/src/drivers/net/wireless/realtek/rtw88/ps.c patched/src/drivers/net/wireless/realtek/rtw88/ps.c
---- a/drivers/net/wireless/realtek/rtw88/ps.c	2026-11-26 19:34:03.000000000 +0530
-+++ b/drivers/net/wireless/realtek/rtw88/ps.c	2026-11-27 14:09:56.588379965 +0530
+--- a/drivers/net/wireless/realtek/rtw88/ps.c	2026-11-29 04:07:31.788695996 +0530
++++ b/drivers/net/wireless/realtek/rtw88/ps.c	2026-11-27 14:09:56.000000000 +0530
 @@ -36,6 +36,7 @@
  
  	return 0;
