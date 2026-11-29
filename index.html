@@ -358,7 +358,11 @@
                 color: #164e9b;
             }
         }
-    </style>
+    .warn {
+            color: var(--yellow);
+            font-weight: 700;
+        }
+</style>
 </head>
 
 <body>
@@ -451,7 +455,33 @@
         <li>Bluetooth firmware: <code>rtl8723d_fw.bin</code></li>
         <li>Bluetooth firmware identifier: <code>0x828a96f1</code></li>
     </ul>
-</div>
+<h3>Hardware Compatibility &amp; Supported Realtek Cards</h3>
+<table>
+    <thead>
+        <tr>
+            <th>Status</th>
+            <th>Chip Models</th>
+            <th>Notes</th>
+        </tr>
+    </thead>
+    <tbody>
+        <tr>
+            <td><span class="pass">VERIFIED</span></td>
+            <td><strong>RTL8723DE</strong> (<code>10ec:d723</code> / <code>0bda:b009</code>)</td>
+            <td>Physically tested and confirmed across all cold and warm reboot states.</td>
+        </tr>
+        <tr>
+            <td><span class="warn">EXPECTED</span></td>
+            <td><strong>RTL8821CE</strong>, <strong>RTL8822BE</strong>, <strong>RTL8822CE</strong>, <strong>RTL8814AE</strong></td>
+            <td>Untested on physical hardware; shares the same <code>rtw88</code> + <code>btusb</code> paths, and <code>install.sh</code> auto-detects <code>0bda:xxxx</code> via <code>lsusb</code>.</td>
+        </tr>
+        <tr>
+            <td><span class="fail">NOT APPLICABLE</span></td>
+            <td><strong>RTL8851BE</strong>, <strong>RTL8852AE/BE/CE</strong>, <strong>RTL8922AE</strong>, <strong>RTL8723AE/BE</strong>, <strong>RTL8821AE</strong></td>
+            <td>Uses <code>rtw89</code>, legacy <code>rtlwifi</code>, or standalone USB drivers instead of <code>rtw88_pci</code>.</td>
+        </tr>
+    </tbody>
+</table>
 </section>
 
 <!-- SECTION 2 -->
