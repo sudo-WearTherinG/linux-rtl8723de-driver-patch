@@ -2,6 +2,14 @@
 
 If a future Linux kernel (e.g., `7.4+` or `8.0+`) changes surrounding code so the bundled `src/` folder no longer compiles via `./install.sh`, use this guide to apply the exact same fix to your own kernel's source code.
 
+### Hardware Compatibility & Supported Realtek Cards
+
+| Status | Chip Models | Notes |
+| :--- | :--- | :--- |
+| **Verified** | **RTL8723DE** (`10ec:d723` / `0bda:b009`) | Physically tested and confirmed across all cold and warm reboot states. |
+| **Expected (Untested)** | **RTL8821CE**, **RTL8822BE**, **RTL8822CE**, **RTL8814AE** | Shares the same `rtw88` and `btusb` paths; `install.sh` auto-detects `0bda:xxxx` via `lsusb`. |
+| **Not Applicable** | **RTL8851BE**, **RTL8852AE/BE/CE**, **RTL8922AE**, **RTL8723AE/BE**, **RTL8821AE** | Uses `rtw89`, legacy `rtlwifi`, or standalone USB drivers instead of `rtw88_pci`. |
+
 ---
 
 ## Step 1: Install Kernel Headers & Build Tools
