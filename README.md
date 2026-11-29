@@ -15,6 +15,14 @@ The **Realtek RTL8723DE** M.2 combo adapter integrates two distinct host bus int
 - **Tested Platform:** HP Laptop (`15-da0xxx`), Arch-based Omarchy Linux (`7.2.15-4-omarchy`)
 - **Firmware Versions:** Wi-Fi `48.0.0` (`H2C version 0`), Bluetooth `rtl8723d_fw.bin` (`0x828a96f1`)
 
+### Hardware Compatibility & Supported Realtek Cards
+
+| Status | Chip Models | Notes |
+| :--- | :--- | :--- |
+| **Verified** | **RTL8723DE** (`10ec:d723` / `0bda:b009`) | Physically tested and confirmed across all cold and warm reboot states. |
+| **Expected (Untested)** | **RTL8821CE**, **RTL8822BE**, **RTL8822CE**, **RTL8814AE** | Shares the same `rtw88` and `btusb` paths; `install.sh` auto-detects `0bda:xxxx` via `lsusb`. |
+| **Not Applicable** | **RTL8851BE**, **RTL8852AE/BE/CE**, **RTL8922AE**, **RTL8723AE/BE**, **RTL8821AE** | Uses `rtw89`, legacy `rtlwifi`, or standalone USB drivers instead of `rtw88_pci`. |
+
 ---
 
 ## 2. The Two Distinct Issues on RTL8723DE
