@@ -1,6 +1,6 @@
 diff -Naur orig/src/drivers/bluetooth/btusb.c patched/src/drivers/bluetooth/btusb.c
---- a/drivers/bluetooth/btusb.c	2026-11-29 04:07:31.787711641 +0530
-+++ b/drivers/bluetooth/btusb.c	2026-11-29 04:07:31.830374435 +0530
+--- a/drivers/bluetooth/btusb.c	2026-11-30 08:33:02.536949763 +0530
++++ b/drivers/bluetooth/btusb.c	2026-11-30 08:33:02.593776643 +0530
 @@ -990,6 +990,7 @@
  #define BTUSB_HW_SSR_ACTIVE	17
  #define BTUSB_WAKEUP_BROKEN	18
@@ -17,7 +17,7 @@ diff -Naur orig/src/drivers/bluetooth/btusb.c patched/src/drivers/bluetooth/btus
  
  	if (test_and_set_bit(BTUSB_INTR_RUNNING, &data->flags))
  		goto done;
-@@ -4435,8 +4437,13 @@
+@@ -4435,8 +4437,14 @@
  		hdev->reset = btusb_rtl_reset;
  		hdev->hw_error = btusb_rtl_hw_error;
  
@@ -26,6 +26,7 @@ diff -Naur orig/src/drivers/bluetooth/btusb.c patched/src/drivers/bluetooth/btus
 +		if (le16_to_cpu(data->udev->descriptor.idVendor) == 0x0bda &&
 +		    le16_to_cpu(data->udev->descriptor.idProduct) == 0xb009) {
 +			usb_disable_autosuspend(data->udev);
++			hci_set_quirk(hdev, HCI_QUIRK_NON_PERSISTENT_SETUP);
 +		} else {
 +			/* Realtek devices need to set remote wakeup on auto-suspend */
 +			set_bit(BTUSB_WAKEUP_AUTOSUSPEND, &data->flags);
@@ -33,7 +34,7 @@ diff -Naur orig/src/drivers/bluetooth/btusb.c patched/src/drivers/bluetooth/btus
  		set_bit(BTUSB_USE_ALT3_FOR_WBS, &data->flags);
  	}
  
-@@ -4805,10 +4812,37 @@
+@@ -4805,10 +4813,37 @@
  }
  #endif
  
@@ -71,31 +72,3 @@ diff -Naur orig/src/drivers/bluetooth/btusb.c patched/src/drivers/bluetooth/btus
  	.suspend	= pm_ptr(btusb_suspend),
  	.resume		= pm_ptr(btusb_resume),
  	.id_table	= btusb_table,
-diff -Naur orig/src/drivers/net/wireless/realtek/rtw88/pci.c patched/src/drivers/net/wireless/realtek/rtw88/pci.c
---- a/drivers/net/wireless/realtek/rtw88/pci.c	2026-11-29 04:07:31.788483089 +0530
-+++ b/drivers/net/wireless/realtek/rtw88/pci.c	2026-11-27 14:09:56.000000000 +0530
-@@ -1921,8 +1921,13 @@
- 	if (chip->ops->shutdown)
- 		chip->ops->shutdown(rtwdev);
- 
-+	mutex_lock(&rtwdev->mutex);
-+	rtw_enter_ips(rtwdev);
-+	mutex_unlock(&rtwdev->mutex);
-+
- 	pci_set_power_state(pdev, PCI_D3hot);
- }
-+
- EXPORT_SYMBOL(rtw_pci_shutdown);
- 
- MODULE_AUTHOR("Realtek Corporation");
-diff -Naur orig/src/drivers/net/wireless/realtek/rtw88/ps.c patched/src/drivers/net/wireless/realtek/rtw88/ps.c
---- a/drivers/net/wireless/realtek/rtw88/ps.c	2026-11-29 04:07:31.788695996 +0530
-+++ b/drivers/net/wireless/realtek/rtw88/ps.c	2026-11-27 14:09:56.000000000 +0530
-@@ -36,6 +36,7 @@
- 
- 	return 0;
- }
-+EXPORT_SYMBOL(rtw_enter_ips);
- 
- static void rtw_restore_port_cfg_iter(void *data, struct ieee80211_vif *vif)
- {
