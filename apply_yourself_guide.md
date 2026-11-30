@@ -7,7 +7,7 @@ If a future Linux kernel (e.g., `7.4+` or `8.0+`) changes surrounding code so th
 | Status | Chip Models | Notes |
 | :--- | :--- | :--- |
 | **Verified** | **RTL8723DE** (`10ec:d723` / `0bda:b009`) | Physically tested and confirmed across all cold and warm reboot states. |
-| **Expected (Untested)** | **RTL8821CE**, **RTL8822BE**, **RTL8822CE**, **RTL8814AE** | Shares the same `rtw88` and `btusb` paths; `install.sh` auto-detects `0bda:xxxx` via `lsusb`. |
+| **Expected (Untested)** | **RTL8821CE**, **RTL8822BE**, **RTL8822CE**, **RTL8814AE** | Shares the same `btusb` shutdown path; `install.sh` auto-detects `0bda:xxxx` via `lsusb`. |
 | **Not Applicable** | **RTL8851BE**, **RTL8852AE/BE/CE**, **RTL8922AE**, **RTL8723AE/BE**, **RTL8821AE** | Uses `rtw89`, legacy `rtlwifi`, or standalone USB drivers instead of `rtw88_pci`. |
 
 ---
@@ -28,7 +28,7 @@ REPO_URL="https://kernel.googlesource.com/pub/scm/linux/kernel/git/stable/linux.
 
 git clone --depth 1 --filter=blob:none --sparse -b "v${KVER}" "${REPO_URL}" linux-rtw-fix
 cd linux-rtw-fix
-git sparse-checkout set drivers/bluetooth drivers/net/wireless/realtek/rtw88
+git sparse-checkout set drivers/bluetooth
 ```
 
 ---
@@ -57,6 +57,7 @@ If `git apply` fails because surrounding lines changed in a newer kernel, open t
 		if (le16_to_cpu(data->udev->descriptor.idVendor) == 0x0bda &&
 		    le16_to_cpu(data->udev->descriptor.idProduct) == 0xb009) {
 			usb_disable_autosuspend(data->udev);
+			hci_set_quirk(hdev, HCI_QUIRK_NON_PERSISTENT_SETUP);
 		} else {
 			/* Realtek devices need to set remote wakeup on auto-suspend */
 			set_bit(BTUSB_WAKEUP_AUTOSUSPEND, &data->flags);
@@ -97,40 +98,6 @@ If `git apply` fails because surrounding lines changed in a newer kernel, open t
   }
   ```
 
-#### 2. `drivers/net/wireless/realtek/rtw88/ps.c` & `drivers/net/wireless/realtek/rtw88/pci.c`
-* **In `drivers/net/wireless/realtek/rtw88/ps.c`** (at the end of `rtw_enter_ips()`, around line 38) — export `rtw_enter_ips` so `rtw88_pci` can call it:
-  ```c
-  	rtw_core_stop(rtwdev);
-  	rtw_hci_link_ps(rtwdev, true);
-
-  	return 0;
-  }
-  EXPORT_SYMBOL(rtw_enter_ips);
-  ```
-* **In `drivers/net/wireless/realtek/rtw88/pci.c`** (near the bottom of the file, around line 1910) — enter IPS under `rtwdev->mutex` before transitioning to `PCI_D3hot`:
-  ```c
-  void rtw_pci_shutdown(struct pci_dev *pdev)
-  {
-  	struct ieee80211_hw *hw = pci_get_drvdata(pdev);
-  	struct rtw_dev *rtwdev;
-  	const struct rtw_chip_info *chip;
-
-  	if (!hw)
-  		return;
-
-  	rtwdev = hw->priv;
-  	chip = rtwdev->chip;
-
-  	if (chip->ops->shutdown)
-  		chip->ops->shutdown(rtwdev);
-
-  	mutex_lock(&rtwdev->mutex);
-  	rtw_enter_ips(rtwdev);
-  	mutex_unlock(&rtwdev->mutex);
-
-  	pci_set_power_state(pdev, PCI_D3hot);
-  }
-  ```
 
 ---
 
@@ -138,11 +105,9 @@ If `git apply` fails because surrounding lines changed in a newer kernel, open t
 
 ```bash
 make -C /usr/lib/modules/$(uname -r)/build M=$(pwd)/drivers/bluetooth modules
-make -C /usr/lib/modules/$(uname -r)/build M=$(pwd)/drivers/net/wireless/realtek/rtw88 modules
 
 sudo mkdir -p /usr/lib/modules/$(uname -r)/updates
 sudo cp drivers/bluetooth/{btusb,btrtl,btmtk,btintel,btbcm}.ko /usr/lib/modules/$(uname -r)/updates/
-sudo cp drivers/net/wireless/realtek/rtw88/{rtw88_core,rtw88_pci}.ko /usr/lib/modules/$(uname -r)/updates/
 sudo depmod -a
 ```
 
@@ -153,7 +118,7 @@ Perform **one full shutdown (power off completely)** and power back on so the pa
 ## Rollback to Stock Modules
 
 ```bash
-for mod in btusb btrtl btmtk btintel btbcm rtw88_core rtw88_pci; do
+for mod in btusb btrtl btmtk btintel btbcm; do
     sudo rm -f "/usr/lib/modules/$(uname -r)/updates/${mod}.ko"
 done
 sudo depmod -a
