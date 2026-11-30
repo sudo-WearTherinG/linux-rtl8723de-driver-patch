@@ -28,7 +28,7 @@ case "${1:-}" in
         ;;
     --uninstall)
         echo "Removing patched modules from ${UPDATES_DIR}..."
-        for mod in btusb btrtl btmtk btintel btbcm rtw88_core rtw88_pci; do sudo rm -f "${UPDATES_DIR}/${mod}.ko"; done
+        for mod in btusb btrtl btmtk btintel btbcm; do sudo rm -f "${UPDATES_DIR}/${mod}.ko"; done
         sudo depmod -a
         echo "Done. Stock kernel modules restored."
         exit 0
@@ -95,13 +95,12 @@ fi
 echo "==> Configuring USB autosuspend exception for 0x0bda:0x${RTL_PID}..."
 sed -i "s/0xb009/0x${RTL_PID}/g" "${BUILD_DIR}/drivers/bluetooth/btusb.c" 
 
-echo "==> Compiling Bluetooth and rtw88 PCI kernel modules for ${KREL}..."
+echo "==> Compiling patched Bluetooth kernel modules for ${KREL}..."
 make -C "/usr/lib/modules/${KREL}/build" M="${BUILD_DIR}/drivers/bluetooth" modules
-make -C "/usr/lib/modules/${KREL}/build" M="${BUILD_DIR}/drivers/net/wireless/realtek/rtw88" modules
 
 if [[ "${DRY_RUN}" -eq 1 ]]; then
     echo "==> [DRY RUN] Compilation succeeded! Skipping installation to ${UPDATES_DIR}."
-    ls -lh "${BUILD_DIR}/drivers/bluetooth/btusb.ko" "${BUILD_DIR}/drivers/net/wireless/realtek/rtw88/"{rtw88_core,rtw88_pci}.ko
+    ls -lh "${BUILD_DIR}/drivers/bluetooth/btusb.ko"
     rm -rf "${BUILD_DIR}"
     echo ""
     echo "Dry run complete. No system files were modified."
@@ -111,7 +110,6 @@ fi
 echo "==> Installing patched modules to ${UPDATES_DIR}..."
 sudo mkdir -p "${UPDATES_DIR}"
 sudo cp "${BUILD_DIR}/drivers/bluetooth/"{btusb,btrtl,btmtk,btintel,btbcm}.ko "${UPDATES_DIR}/"
-sudo cp "${BUILD_DIR}/drivers/net/wireless/realtek/rtw88/"{rtw88_core,rtw88_pci}.ko "${UPDATES_DIR}/"
 sudo depmod -a
 
 rm -rf "${BUILD_DIR}"
