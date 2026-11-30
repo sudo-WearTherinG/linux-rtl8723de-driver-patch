@@ -240,13 +240,10 @@ The `btusb` module should resolve to /lib/modules/$(uname -r)/updates/.
 
 ---
 
-## 7. Patch Version History (`V1` → `V3`)
+## 7. Patch Version History
 
-* **V3 (Current — `btusb.c` only):**
-  * Isolated the fix strictly to `drivers/bluetooth/btusb.c` and left `rtw88` completely stock.
-  * Added `hci_set_quirk(hdev, HCI_QUIRK_NON_PERSISTENT_SETUP)` alongside `usb_disable_autosuspend(data->udev)` for `0x0bda:0xb009` in `btusb_probe()` so toggling Bluetooth OFF -> ON in userspace cleanly reloads `rtl8723d_fw.bin`.
-  * Retained `BTUSB_NEEDS_SHUTDOWN_RESET` tracking in `btusb_open()` and the `btusb_shutdown()` handler.
-* **V2 (Superseded):**
-  * Combined `btusb.c` changes with `rtw_enter_ips()` inside `rtw_pci_shutdown()` (`rtw88/pci.c`), which resolved warm-reboot hangs but caused runtime toggles (`BT OFF -> ON` and dual `Wi-Fi + BT OFF` after a warm reboot) to drop out.
-* **V1 (Initial Prototype):**
-  * Used module-global `enable_autosuspend = false` in `btusb.c` alongside manual `rtw88` shutdown flag clearing.
+| Version | Scope | Summary | Status |
+| :--- | :--- | :--- | :--- |
+| **V3** | `btusb.c` only | Added `HCI_QUIRK_NON_PERSISTENT_SETUP` + per-device `usb_disable_autosuspend(data->udev)` + `btusb_shutdown()`; reverted `rtw88` back to stock. Fixes all reboot and runtime UI toggle edge cases. | **Current** |
+| **V2** | `btusb.c` + `rtw88` | Added `rtw_enter_ips()` in `rtw_pci_shutdown()` and `usb_disable_autosuspend()`. Fixed warm reboots, but broke runtime `BT OFF -> ON` and dual `Wi-Fi + BT OFF` toggles. | Superseded |
+| **V1** | `btusb.c` + `rtw88` | Initial prototype using module-global `enable_autosuspend = false` and manual `rtw88` shutdown flags. | Superseded |
