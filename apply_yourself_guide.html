@@ -284,6 +284,19 @@ footer {
     .container { padding:24px 15px 50px; }
     h1 { font-size:1.6rem; }
 }
+
+.danger-note {
+    background: rgba(255, 123, 114, 0.08);
+    border: 1px solid var(--old);
+    border-left: 4px solid var(--old);
+    border-radius: 6px;
+    padding: 12px 15px;
+    margin: 14px 0;
+    color: var(--text);
+}
+.danger-note strong {
+    color: var(--old);
+}
 </style>
 </head>
 
@@ -307,7 +320,7 @@ warm-reboot shutdown patch to the Linux kernel source.
 </p>
 
 <p>
-The patch modifies two kernel source files:
+The patch modifies a single kernel source file:
 </p>
 
 <table>
@@ -418,12 +431,12 @@ Add a new flag named
 <div class="change">
 <div class="change-header">Modification 1: Bluetooth flag definition</div>
 
-<span class="old-label">OLD CODE</span>
+<span class="old-label">FIND THIS EXISTING CODE (IN SOURCE)</span>
 <pre><code>#define BTUSB_HW_SSR_ACTIVE    17
 #define BTUSB_WAKEUP_BROKEN    18
 #define BTUSB_RESET             19</code></pre>
 
-<span class="new-label">NEW CODE</span>
+<span class="new-label">REPLACE WITH THIS CODE</span>
 <pre><code>#define BTUSB_HW_SSR_ACTIVE    17
 #define BTUSB_WAKEUP_BROKEN    18
 #define BTUSB_RESET             19
@@ -453,13 +466,13 @@ immediately after the assignment to
 <div class="change">
 <div class="change-header">Modification 2: Track Bluetooth activation</div>
 
-<span class="old-label">OLD CODE</span>
+<span class="old-label">FIND THIS EXISTING CODE (IN SOURCE)</span>
 <pre><code>data-&gt;intf-&gt;needs_remote_wakeup = 1;
 
 if (test_and_set_bit(BTUSB_INTR_RUNNING, &amp;data-&gt;flags))
     goto done;</code></pre>
 
-<span class="new-label">NEW CODE</span>
+<span class="new-label">REPLACE WITH THIS CODE</span>
 <pre><code>data-&gt;intf-&gt;needs_remote_wakeup = 1;
 set_bit(BTUSB_NEEDS_SHUTDOWN_RESET, &amp;data-&gt;flags);
 
@@ -499,12 +512,12 @@ while PCIe Wi-Fi remains active.
 <div class="change">
 <div class="change-header">Modification 3: Disable USB autosuspend on 0x0bda:0xb009</div>
 
-<span class="old-label">OLD CODE</span>
+<span class="old-label">FIND THIS EXISTING CODE (IN SOURCE)</span>
 <pre><code>		/* Realtek devices need to set remote wakeup on auto-suspend */
 		set_bit(BTUSB_WAKEUP_AUTOSUSPEND, &amp;data-&gt;flags);
 		set_bit(BTUSB_USE_ALT3_FOR_WBS, &amp;data-&gt;flags);</code></pre>
 
-<span class="new-label">NEW CODE</span>
+<span class="new-label">REPLACE WITH THIS CODE</span>
 <pre><code>		if (le16_to_cpu(data-&gt;udev-&gt;descriptor.idVendor) == 0x0bda &amp;&amp;
 		    le16_to_cpu(data-&gt;udev-&gt;descriptor.idProduct) == 0xb009) {
 			usb_disable_autosuspend(data->udev);
@@ -552,7 +565,7 @@ Add the following complete function immediately before the
 <div class="change">
 <div class="change-header">Modification 4: New Bluetooth shutdown handler</div>
 
-<span class="old-label">OLD CODE</span>
+<span class="old-label">FIND THIS EXISTING CODE (IN SOURCE)</span>
 <pre><code>static struct usb_driver btusb_driver = {
     .name       = "btusb",
     .probe      = btusb_probe,
@@ -562,7 +575,7 @@ Add the following complete function immediately before the
     .id_table   = btusb_table,
     .supports_autosuspend = 1,</code></pre>
 
-<span class="new-label">NEW CODE</span>
+<span class="new-label">REPLACE WITH THIS CODE</span>
 <pre><code>static void btusb_shutdown(struct usb_interface *intf)
 {
     struct btusb_data *data = usb_get_intfdata(intf);
@@ -597,26 +610,13 @@ static struct usb_driver btusb_driver = {
     .suspend    = pm_ptr(btusb_suspend),
     .resume     = pm_ptr(btusb_resume),
     .id_table   = btusb_table,
-    .supports_autosuspend = 1,</code></pre>
+    .supports_autosuspend = 1,
+    .disable_hub_initiated_lpm = 1,</code></pre>
 </div>
 
 <p>
 The replacement includes both the new shutdown function and
 the registration of that function in the USB driver structure.
-</p>
-
-<div class="instruction">
-<strong>Important:</strong>
-The <code>.shutdown = btusb_shutdown</code> entry is part
-of the replacement. Adding the function without registering
-it will not activate the shutdown handler.
-</div>
-
-<p>
-Do not remove the remaining entries in the original
-<code>btusb_driver</code> structure. The excerpt above ends
-at <code>.supports_autosuspend = 1</code> only to show the
-replacement location.
 </p>
 </section>
 
@@ -631,6 +631,11 @@ contain the new definitions and functions.
 <h3>Bluetooth flag</h3>
 
 <pre><code>grep -n "BTUSB_NEEDS_SHUTDOWN_RESET" \
+    drivers/bluetooth/btusb.c</code></pre>
+
+<h3>RTL8723DE autosuspend &amp; non-persistent setup quirks</h3>
+
+<pre><code>grep -n -C 3 "HCI_QUIRK_NON_PERSISTENT_SETUP" \
     drivers/bluetooth/btusb.c</code></pre>
 
 <h3>Bluetooth shutdown handler</h3>

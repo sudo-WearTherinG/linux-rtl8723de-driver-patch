@@ -4,7 +4,6 @@
 
 - **Manual Future-Kernel Guide:** [View HTML Guide](https://sudo-WearTherinG.github.io/linux-rtl8723de-driver-patch/apply_yourself_guide.html)
  
-- **Manual Future-Kernel Guide:** `apply_yourself_guide.md`
 
 
 ## 1. Hardware & System Overview
