@@ -24,7 +24,7 @@ The **Realtek RTL8723DE** M.2 combo adapter integrates two distinct host bus int
 | Status | Chip Models | Notes |
 | :--- | :--- | :--- |
 | **Verified** | **RTL8723DE** (`10ec:d723` / `0bda:b009`) | Physically tested and confirmed across all cold and warm reboot states. |
-| **Expected (Untested)** | **RTL8821CE**, **RTL8822BE**, **RTL8822CE**, **RTL8814AE** | Shares the same `rtw88` and `btusb` paths; `install.sh` auto-detects `0bda:xxxx` via `lsusb`. |
+| **Expected (Untested)** | **RTL8821CE**, **RTL8822BE**, **RTL8822CE**, **RTL8814AE** | Shares the same `btusb` shutdown path; `install.sh` auto-detects `0bda:xxxx` via `lsusb`. |
 | **Not Applicable** | **RTL8851BE**, **RTL8852AE/BE/CE**, **RTL8922AE**, **RTL8723AE/BE**, **RTL8821AE** | Uses `rtw89`, legacy `rtlwifi`, or standalone USB drivers instead of `rtw88_pci`. |
 
 ---
@@ -107,11 +107,7 @@ Controlled testing across cold boots and consecutive warm reboots established th
 - However, btusb_driver (drivers/bluetooth/btusb.c) registers .disconnect = btusb_disconnect, but omits .shutdown.
 - During kernel_restart() → device_shutdown(), .disconnect is not called. When userspace (systemd) stops bluetooth.service moments before kernel device shutdown, btusb_close() leaves needs_remote_wakeup = 1 armed on the USB interface (BTUSB_WAKEUP_AUTOSUSPEND) while Realtek firmware remains resident in chip RAM.
 
-### 2. Incomplete Shutdown Sequence in drivers/net/wireless/realtek/rtw88/pci.c
-
-- rtw_pci_shutdown() invokes chip->ops->shutdown(rtwdev) (rtw8723d_shutdown(), which only sets BIT_USB_SUS_DIS in REG_HCI_OPT_CTRL) and immediately calls pci_set_power_state(pdev, PCI_D3hot) without calling rtw_enter_ips(rtwdev) or disabling PCI interrupts when RTW_FLAG_POWERON is still active.
-
-### 3. Critical Deadlocks & Edge Cases Discovered During Testing
+### 2. Critical Deadlocks & Edge Cases Discovered During Testing
 
 1. **Never call btusb_disconnect() or usb_reset_device() inside usb_driver.shutdown():**
    - device_shutdown() already holds device_lock(&udev->dev). Calling hci_unregister_dev() (via btusb_disconnect) or usb_reset_device() inside .shutdown() deadlocks on the USB device mutex and triggers a kernel panic during reboot.
@@ -122,12 +118,12 @@ Controlled testing across cold boots and consecutive warm reboots established th
 
 ---
 
-## 5. Final Verified Kernel Patch (v7.2.15)
+## 5. Final Verified Kernel Patch (v7.2.15 — `btusb.c`)
 
 ```diff
 diff -Naur orig/src/drivers/bluetooth/btusb.c patched/src/drivers/bluetooth/btusb.c
---- a/drivers/bluetooth/btusb.c	2026-11-29 04:07:31.787711641 +0530
-+++ b/drivers/bluetooth/btusb.c	2026-11-29 04:07:31.830374435 +0530
+--- a/drivers/bluetooth/btusb.c	2026-11-30 08:33:02.536949763 +0530
++++ b/drivers/bluetooth/btusb.c	2026-11-30 08:33:02.593776643 +0530
 @@ -990,6 +990,7 @@
  #define BTUSB_HW_SSR_ACTIVE	17
  #define BTUSB_WAKEUP_BROKEN	18
@@ -144,7 +140,7 @@ diff -Naur orig/src/drivers/bluetooth/btusb.c patched/src/drivers/bluetooth/btus
  
  	if (test_and_set_bit(BTUSB_INTR_RUNNING, &data->flags))
  		goto done;
-@@ -4435,8 +4437,13 @@
+@@ -4435,8 +4437,14 @@
  		hdev->reset = btusb_rtl_reset;
  		hdev->hw_error = btusb_rtl_hw_error;
  
@@ -153,6 +149,7 @@ diff -Naur orig/src/drivers/bluetooth/btusb.c patched/src/drivers/bluetooth/btus
 +		if (le16_to_cpu(data->udev->descriptor.idVendor) == 0x0bda &&
 +		    le16_to_cpu(data->udev->descriptor.idProduct) == 0xb009) {
 +			usb_disable_autosuspend(data->udev);
++			hci_set_quirk(hdev, HCI_QUIRK_NON_PERSISTENT_SETUP);
 +		} else {
 +			/* Realtek devices need to set remote wakeup on auto-suspend */
 +			set_bit(BTUSB_WAKEUP_AUTOSUSPEND, &data->flags);
@@ -160,7 +157,7 @@ diff -Naur orig/src/drivers/bluetooth/btusb.c patched/src/drivers/bluetooth/btus
  		set_bit(BTUSB_USE_ALT3_FOR_WBS, &data->flags);
  	}
  
-@@ -4805,10 +4812,37 @@
+@@ -4805,10 +4813,37 @@
  }
  #endif
  
@@ -198,34 +195,6 @@ diff -Naur orig/src/drivers/bluetooth/btusb.c patched/src/drivers/bluetooth/btus
  	.suspend	= pm_ptr(btusb_suspend),
  	.resume		= pm_ptr(btusb_resume),
  	.id_table	= btusb_table,
-diff -Naur orig/src/drivers/net/wireless/realtek/rtw88/pci.c patched/src/drivers/net/wireless/realtek/rtw88/pci.c
---- a/drivers/net/wireless/realtek/rtw88/pci.c	2026-11-29 04:07:31.788483089 +0530
-+++ b/drivers/net/wireless/realtek/rtw88/pci.c	2026-11-27 14:09:56.000000000 +0530
-@@ -1921,8 +1921,13 @@
- 	if (chip->ops->shutdown)
- 		chip->ops->shutdown(rtwdev);
- 
-+	mutex_lock(&rtwdev->mutex);
-+	rtw_enter_ips(rtwdev);
-+	mutex_unlock(&rtwdev->mutex);
-+
- 	pci_set_power_state(pdev, PCI_D3hot);
- }
-+
- EXPORT_SYMBOL(rtw_pci_shutdown);
- 
- MODULE_AUTHOR("Realtek Corporation");
-diff -Naur orig/src/drivers/net/wireless/realtek/rtw88/ps.c patched/src/drivers/net/wireless/realtek/rtw88/ps.c
---- a/drivers/net/wireless/realtek/rtw88/ps.c	2026-11-29 04:07:31.788695996 +0530
-+++ b/drivers/net/wireless/realtek/rtw88/ps.c	2026-11-27 14:09:56.000000000 +0530
-@@ -36,6 +36,7 @@
- 
- 	return 0;
- }
-+EXPORT_SYMBOL(rtw_enter_ips);
- 
- static void rtw_restore_port_cfg_iter(void *data, struct ieee80211_vif *vif)
- {
 ```
 
 ### Post-Patch Verification Matrix
@@ -257,10 +226,10 @@ After installation completes, perform one full shutdown (power off completely) a
 ### Verify Active Override
 
 ```bash
-modinfo btusb rtw88_core rtw88_pci | grep -E "filename|srcversion"
+modinfo btusb | grep -E "filename|srcversion"
 ```
 
-All three modules should resolve to /lib/modules/$(uname -r)/updates/.
+The `btusb` module should resolve to /lib/modules/$(uname -r)/updates/.
 
 ### Rollback to Stock Kernel Modules
 
