@@ -20,7 +20,7 @@ Install matching headers and compiler tools for your running kernel (see `REQUIR
 
 ## Step 2: Download Your Running Kernel's Driver Source
 
-Clone only the two affected driver folders (`drivers/bluetooth` and `drivers/net/wireless/realtek/rtw88`) matching your current kernel version (`uname -r`):
+Clone only the two affected driver folders (`drivers/bluetooth`) matching your current kernel version (`uname -r`):
 
 ```bash
 KVER=$(uname -r | cut -d'-' -f1)
