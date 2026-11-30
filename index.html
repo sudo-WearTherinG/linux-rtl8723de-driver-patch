@@ -473,7 +473,7 @@
         <tr>
             <td><span class="warn">EXPECTED</span></td>
             <td><strong>RTL8821CE</strong>, <strong>RTL8822BE</strong>, <strong>RTL8822CE</strong>, <strong>RTL8814AE</strong></td>
-            <td>Untested on physical hardware; shares the same <code>rtw88</code> + <code>btusb</code> paths, and <code>install.sh</code> auto-detects <code>0bda:xxxx</code> via <code>lsusb</code>.</td>
+            <td>Untested on physical hardware; shares the same <code>btusb</code> shutdown path, and <code>install.sh</code> auto-detects <code>0bda:xxxx</code> via <code>lsusb</code>.</td>
         </tr>
         <tr>
             <td><span class="fail">NOT APPLICABLE</span></td>
@@ -702,27 +702,7 @@ rtw88_8723de 0000:02:00.0: probe with driver rtw88_8723de failed with error -16<
     driver's shutdown sequence.
 </p>
 
-<h3>4.2 Incomplete Shutdown Sequence in drivers/net/wireless/realtek/rtw88/pci.c</h3>
-
-<p>
-    <code>rtw_pci_shutdown()</code> invokes
-    <code>chip->ops->shutdown(rtwdev)</code>, which reaches
-    <code>rtw8723d_shutdown()</code>.
-</p>
-
-<p>
-    The latter only sets <code>BIT_USB_SUS_DIS</code> in
-    <code>REG_HCI_OPT_CTRL</code>.
-</p>
-
-<p>
-    The existing shutdown sequence then transitions the PCI device
-    to <code>PCI_D3hot</code> without first executing the complete
-    driver power-off sequence or explicitly disabling PCI interrupts
-    while <code>RTW_FLAG_POWERON</code> is still active.
-</p>
-
-<h3>4.3 Critical Deadlocks and Edge Cases Discovered During Testing</h3>
+<h3>4.2 Critical Deadlocks and Edge Cases Discovered During Testing</h3>
 
 <h4>1. Do Not Call btusb_disconnect() or usb_reset_device() Inside usb_driver.shutdown()</h4>
 
@@ -783,7 +763,7 @@ rtw88_8723de 0000:02:00.0: probe with driver rtw88_8723de failed with error -16<
     appropriate cleanup before the system restarts.
 </p>
 
-<h3>Unified Kernel Patch (btusb.c & rtw88/pci.c) </h3>
+<h3>Kernel Patch (drivers/bluetooth/btusb.c)</h3>
 
 <div class="panel patch">
 <pre><code>diff --git a/drivers/bluetooth/btusb.c b/drivers/bluetooth/btusb.c
@@ -814,6 +794,7 @@ index bf9a93d..8dd07fe 100644
 +        if (le16_to_cpu(data-&gt;udev-&gt;descriptor.idVendor) == 0x0bda &amp;&amp;
 +            le16_to_cpu(data-&gt;udev-&gt;descriptor.idProduct) == 0xb009) {
 +            usb_disable_autosuspend(data->udev);
++            hci_set_quirk(hdev, HCI_QUIRK_NON_PERSISTENT_SETUP);
 +        } else {
 +            /* Realtek devices need to set remote wakeup on auto-suspend */
 +            set_bit(BTUSB_WAKEUP_AUTOSUSPEND, &amp;data-&gt;flags);
@@ -858,29 +839,7 @@ index bf9a93d..8dd07fe 100644
 +    .shutdown   = btusb_shutdown,
      .suspend    = pm_ptr(btusb_suspend),
      .resume     = pm_ptr(btusb_resume),
-     .id_table   = btusb_table,
-diff --git a/drivers/net/wireless/realtek/rtw88/ps.c b/drivers/net/wireless/realtek/rtw88/ps.c
---- a/drivers/net/wireless/realtek/rtw88/ps.c
-+++ b/drivers/net/wireless/realtek/rtw88/ps.c
-@@ -35,6 +35,7 @@ int rtw_enter_ips(struct rtw_dev *rtwdev)
- 
- 	return 0;
- }
-+EXPORT_SYMBOL(rtw_enter_ips);
- 
- diff --git a/drivers/net/wireless/realtek/rtw88/pci.c b/drivers/net/wireless/realtek/rtw88/pci.c
---- a/drivers/net/wireless/realtek/rtw88/pci.c
-+++ b/drivers/net/wireless/realtek/rtw88/pci.c
-@@ -1915,6 +1915,10 @@ void rtw_pci_shutdown(struct pci_dev *pdev)
- 	if (chip-&gt;ops-&gt;shutdown)
- 		chip-&gt;ops-&gt;shutdown(rtwdev);
- 
-+	mutex_lock(&amp;rtwdev-&gt;mutex);
-+	rtw_enter_ips(rtwdev);
-+	mutex_unlock(&amp;rtwdev-&gt;mutex);
-+
- 	pci_set_power_state(pdev, PCI_D3hot);
- }</code></pre>
+     .id_table   = btusb_table,</code></pre>
 </div>
 
 </section>
@@ -968,10 +927,10 @@ diff --git a/drivers/net/wireless/realtek/rtw88/ps.c b/drivers/net/wireless/real
 
 <h3>Verify Active Module Overrides</h3>
 
-<pre><code>modinfo btusb rtw88_core rtw88_pci | grep -E "filename|srcversion"</code></pre>
+<pre><code>modinfo btusb | grep -E "filename|srcversion"</code></pre>
 
 <p>
-    All three modules should resolve to:
+    The <code>btusb</code> module should resolve to:
 </p>
 
 <pre><code>/lib/modules/$(uname -r)/updates/</code></pre>
