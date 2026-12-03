@@ -214,6 +214,8 @@ Controlled testing across cold boots and consecutive warm reboots established th
 - Cold boot → Wi-Fi ON + BT OFF → Consecutive Warm Reboots (Run 1 & Run 2): PASS
 - Cold boot → Wi-Fi OFF + BT OFF → Consecutive Warm Reboots: PASS
 
+> **Known Hardware Quirk (Warm Reboot + Sequential Radio Toggles):** On a warm-booted session (where the shared RTL8723DE silicon did not lose 3.3V standby power), toggling **Bluetooth `OFF -> ON`** (which reloads `rtl8723d_fw.bin` mid-session) and **subsequently** toggling **Wi-Fi `OFF -> ON`** can cause `rtw88_8723de` to time out polling `REG_APS_FSMCO` (`offset=0x5 mask=0x1`) and drop both radios until the next reboot. Toggling Wi-Fi `OFF -> ON` *before* toggling Bluetooth—or on any cold boot—works cleanly.
+
 ---
 
 ## 6. Installation & Rollback
