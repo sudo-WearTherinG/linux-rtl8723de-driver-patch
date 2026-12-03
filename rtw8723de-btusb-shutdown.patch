@@ -1,6 +1,5 @@
-diff -Naur orig/src/drivers/bluetooth/btusb.c patched/src/drivers/bluetooth/btusb.c
---- a/drivers/bluetooth/btusb.c	2026-11-30 08:33:02.536949763 +0530
-+++ b/drivers/bluetooth/btusb.c	2026-11-30 08:33:02.593776643 +0530
+--- orig/src/drivers/bluetooth/btusb.c	2026-12-03 20:35:55.061052293 +0530
++++ patched/src/drivers/bluetooth/btusb.c	2026-12-03 20:35:55.129990006 +0530
 @@ -990,6 +990,7 @@
  #define BTUSB_HW_SSR_ACTIVE	17
  #define BTUSB_WAKEUP_BROKEN	18
@@ -34,7 +33,18 @@ diff -Naur orig/src/drivers/bluetooth/btusb.c patched/src/drivers/bluetooth/btus
  		set_bit(BTUSB_USE_ALT3_FOR_WBS, &data->flags);
  	}
  
-@@ -4805,10 +4813,37 @@
+@@ -4580,6 +4588,10 @@
+ 	if (!data)
+ 		return;
+ 
++	if (le16_to_cpu(data->udev->descriptor.idVendor) == 0x0bda &&
++	    le16_to_cpu(data->udev->descriptor.idProduct) == 0xb009)
++		usb_enable_autosuspend(data->udev);
++
+ 	hdev = data->hdev;
+ 	usb_set_intfdata(data->intf, NULL);
+ 
+@@ -4805,10 +4817,38 @@
  }
  #endif
  
@@ -54,7 +64,8 @@ diff -Naur orig/src/drivers/bluetooth/btusb.c patched/src/drivers/bluetooth/btus
 +	if (test_and_clear_bit(BTUSB_NEEDS_SHUTDOWN_RESET, &data->flags) &&
 +	    hdev->shutdown) {
 +		err = usb_autopm_get_interface(data->intf);
-+		hdev->shutdown(hdev);
++		if (!err)
++			hdev->shutdown(hdev);
 +	}
 +
 +	btusb_stop_traffic(data);

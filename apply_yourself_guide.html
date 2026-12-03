@@ -592,7 +592,8 @@ Add the following complete function immediately before the
     if (test_and_clear_bit(BTUSB_NEEDS_SHUTDOWN_RESET, &amp;data-&gt;flags) &amp;&amp;
         hdev-&gt;shutdown) {
         err = usb_autopm_get_interface(data-&gt;intf);
-        hdev-&gt;shutdown(hdev);
+        if (!err)
+            hdev-&gt;shutdown(hdev);
     }
 
     btusb_stop_traffic(data);

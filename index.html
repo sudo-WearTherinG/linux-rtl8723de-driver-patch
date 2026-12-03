@@ -802,7 +802,7 @@ index bf9a93d..8dd07fe 100644
          set_bit(BTUSB_USE_ALT3_FOR_WBS, &amp;data-&gt;flags);
      }
  
-@@ -4805,10 +4807,37 @@ static void btusb_coredump(struct device *dev)
+@@ -4805,10 +4807,38 @@ static void btusb_coredump(struct device *dev)
  }
  #endif
 
@@ -822,7 +822,8 @@ index bf9a93d..8dd07fe 100644
 +    if (test_and_clear_bit(BTUSB_NEEDS_SHUTDOWN_RESET, &data->flags) &&
 +        hdev->shutdown) {
 +        err = usb_autopm_get_interface(data->intf);
-+        hdev->shutdown(hdev);
++        if (!err)
++            hdev->shutdown(hdev);
 +    }
 +
 +    btusb_stop_traffic(data);
