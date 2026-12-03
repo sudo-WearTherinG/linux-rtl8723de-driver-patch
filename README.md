@@ -214,11 +214,7 @@ Controlled testing across cold boots and consecutive warm reboots established th
 - Cold boot → Wi-Fi ON + BT OFF → Consecutive Warm Reboots (Run 1 & Run 2): PASS
 - Cold boot → Wi-Fi OFF + BT OFF → Consecutive Warm Reboots: PASS
 
-> **Known Hardware Limitation:** After a **warm reboot** (Restart), if you toggle **Bluetooth OFF → ON** and then toggle **Wi-Fi OFF → ON** in the same session, the shared RTL8723DE power chip can lock up and drop both Wi-Fi and Bluetooth until your next reboot. Turning Wi-Fi OFF/ON *before* touching Bluetooth—or after a full shutdown (cold boot)—works without issues.
-
-> **Known Hardware Quirk (Warm Reboot + Sequential Radio Toggles):** On a warm-booted session (where the shared RTL8723DE silicon did not lose 3.3V standby power), toggling **Bluetooth `OFF -> ON`** (which reloads `rtl8723d_fw.bin` mid-session) and **subsequently** toggling **Wi-Fi `OFF -> ON`** can cause `rtw88_8723de` to time out polling `REG_APS_FSMCO` (`offset=0x5 mask=0x1`) and drop both radios until the next reboot. Toggling Wi-Fi `OFF -> ON` *before* toggling Bluetooth—or on any cold boot—works cleanly.
-
----
+> **Known Hardware Limitation:** After a **warm reboot** (Restart), avoid toggling Bluetooth OFF and ON if you also plan to toggle Wi-Fi OFF and ON in the same session. Touching Bluetooth on a warm-booted session and then toggling Wi-Fi OFF and ON will cause the shared RTL8723DE power chip to lock up and drop both adapters until your next reboot. After a full shutdown (cold boot), all Wi-Fi and Bluetooth toggles work normally.
 
 ## 6. Installation & Rollback
 
