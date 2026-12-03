@@ -214,9 +214,9 @@ Controlled testing across cold boots and consecutive warm reboots established th
 - Cold boot → Wi-Fi ON + BT OFF → Consecutive Warm Reboots (Run 1 & Run 2): PASS
 - Cold boot → Wi-Fi OFF + BT OFF → Consecutive Warm Reboots: PASS
 
-> **Known Hardware Limitation:** After a **warm reboot** (Restart), avoid toggling Bluetooth OFF and ON if you also plan to toggle Wi-Fi OFF and ON in the same session. Touching Bluetooth on a warm-booted session and then toggling Wi-Fi OFF and ON will cause the shared RTL8723DE power chip to lock up and drop both adapters until your next reboot.
+> **Known Hardware Limitation:** On a **warm reboot** (Restart), avoid toggling Bluetooth OFF and ON if you also plan to toggle Wi-Fi OFF and ON in the same session. Because the M.2 slot retains standby power across a warm reboot, reloading Bluetooth firmware mid-session and then cutting Wi-Fi MAC power locks up the shared RTL8723DE power-management unit (PMU), dropping both adapters until the next reboot.
 >
-> After a full shutdown (cold boot), all Wi-Fi and Bluetooth toggles work normally. Even with this rare toggle sequence, having both Wi-Fi and Bluetooth reliably initialize after every warm reboot is far better than losing both adapters completely. Even with this rare toggle sequence, having both Wi-Fi and Bluetooth reliably initialize after every warm reboot is far better than losing both adapters completely.
+> After a full shutdown (cold boot), all Wi-Fi and Bluetooth toggles work normally. Even with this specific compound toggle sequence, having both adapters reliably initialize after every warm reboot is far better than losing both devices completely.
 
 ## 6. Installation & Rollback
 
