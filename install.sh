@@ -16,6 +16,7 @@ show_usage() {
         "  --install     Detect Realtek USB ID, compile, and install patched kernel modules" \
         "  --dry-run     Detect Realtek USB ID and test compilation without installing" \
         "  --uninstall   Remove patched modules from ${UPDATES_DIR} and restore stock drivers" \
+        "  --verify      Check if the patched btusb module is installed, loaded, and list ${UPDATES_DIR}" \
         "  --help        Show this help message"
 }
 
@@ -31,6 +32,32 @@ case "${1:-}" in
         for mod in btusb btrtl btmtk btintel btbcm; do sudo rm -f "${UPDATES_DIR}/${mod}.ko"; done
         sudo depmod -a
         echo "Done. Stock kernel modules restored."
+        exit 0
+        ;;
+    --verify|-v)
+        echo "==> Checking btusb patch status for kernel ${KREL}..."
+        ACTIVE_MOD="$(modinfo -n btusb 2>/dev/null || echo 'not found')"
+        echo "Active module path : ${ACTIVE_MOD}"
+        if [[ -f "${UPDATES_DIR}/btusb.ko" ]]; then
+            DISK_VER="$(modinfo -F srcversion "${UPDATES_DIR}/btusb.ko" 2>/dev/null || echo 'unknown')"
+            LIVE_VER="$(cat /sys/module/btusb/srcversion 2>/dev/null || echo 'not loaded')"
+            echo "Installed srcversion: ${DISK_VER}"
+            echo "Loaded srcversion   : ${LIVE_VER}"
+            if [[ "${DISK_VER}" == "${LIVE_VER}" ]]; then
+                echo "Status              : INSTALLED & ACTIVE (loaded in running kernel)"
+            else
+                echo "Status              : INSTALLED ON DISK (perform one full shutdown + power-on to load)"
+            fi
+        else
+            echo "Status              : NOT INSTALLED (using stock kernel driver)"
+        fi
+        echo ""
+        echo "==> Contents of ${UPDATES_DIR}:"
+        if [[ -d "${UPDATES_DIR}" ]]; then
+            ls -la "${UPDATES_DIR}"
+        else
+            echo "(directory does not exist)"
+        fi
         exit 0
         ;;
     --help|-h|"")

@@ -239,6 +239,7 @@ chmod +x install.sh
 ./install.sh             # show available modes
 ./install.sh --dry-run   # optional: test USB ID detection & build without installing
 ./install.sh --install   # compile and install patched kernel modules
+./install.sh --verify    # verify the patched module is active and list updates/
 ```
 
 After installation completes, perform one full shutdown (power off completely) and power back on so the patched modules load cleanly.
