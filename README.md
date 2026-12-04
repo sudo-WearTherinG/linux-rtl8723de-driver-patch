@@ -215,14 +215,14 @@ Controlled testing across cold boots and consecutive warm reboots established th
 - Cold boot → Wi-Fi OFF + BT OFF → Consecutive Warm Reboots: PASS
 
 > [!WARNING]
-> **Known Hardware Limitation (Warm Reboot + Radio Toggles)**
+> **Known Hardware Limitation (Warm Reboot + Rapid Radio Toggles)**
 >
-> * **How it triggers:** On a **warm-booted session** (after clicking **Restart**), turning **Bluetooth OFF** (or toggling Bluetooth `OFF -> ON`) and **then** toggling **Wi-Fi `OFF -> ON`** 2 to 3 times will lock up the shared RTL8723DE power chip (`failed to poll offset=0x5`) and drop both radios until your next reboot.
-> * **Why it happens:** Because the M.2 slot retains 3.3V standby power across a warm reboot, changing Bluetooth's firmware state mid-session leaves the shared power-management unit (PMU) out of sync if Wi-Fi MAC power is subsequently cycled.
+> * **How it triggers:** On a **warm-booted session** (after clicking **Restart**), turning **Bluetooth OFF** (or toggling Bluetooth `OFF -> ON`) and **then** rapidly toggling **Wi-Fi `OFF -> ON`** before nearby Wi-Fi networks finish scanning can lock up the shared RTL8723DE power chip (`failed to poll offset=0x5`) and drop both radios until your next reboot.
+> * **Why it happens:** Because the M.2 slot retains 3.3V standby power across a warm reboot, changing Bluetooth's firmware state mid-session and then cutting Wi-Fi MAC power mid-scan knocks the shared power-management unit (PMU) out of sync.
 > * **How to stay safe:**
 >   1. On a warm-booted session, avoid toggling Bluetooth if you also plan to toggle Wi-Fi `OFF -> ON`.
->   2. If you need to toggle Wi-Fi `OFF -> ON` after a restart, do it *before* touching Bluetooth.
->   3. After a **full shutdown (cold boot)**, 3.3V standby power is completely cleared and all Wi-Fi and Bluetooth toggles work normally in any order.
+>   2. Always wait a few seconds for nearby Wi-Fi networks (SSIDs) to appear before toggling Wi-Fi OFF again.
+>   3. After a **full shutdown (cold boot)**, 3.3V standby power is completely cleared and all Wi-Fi and Bluetooth toggles (both slow and fast) work normally.
 >
 > *Even with this avoidable compound sequence, having both Wi-Fi and Bluetooth reliably initialize after every warm reboot is far better than losing both devices completely.*
 
