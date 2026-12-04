@@ -211,7 +211,7 @@ Controlled testing across cold boots and consecutive warm reboots established th
 
 - Cold boot → Wi-Fi ON + BT ON → Consecutive Warm Reboots: PASS
 - Cold boot → Wi-Fi OFF + BT ON → Consecutive Warm Reboots: PASS
-- Cold boot → Wi-Fi ON + BT OFF → Consecutive Warm Reboots (Run 1 & Run 2): PASS
+- Cold boot → Wi-Fi ON + BT OFF → Consecutive Warm Reboots: PASS
 - Cold boot → Wi-Fi OFF + BT OFF → Consecutive Warm Reboots: PASS
 
 > [!WARNING]
