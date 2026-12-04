@@ -214,9 +214,17 @@ Controlled testing across cold boots and consecutive warm reboots established th
 - Cold boot → Wi-Fi ON + BT OFF → Consecutive Warm Reboots (Run 1 & Run 2): PASS
 - Cold boot → Wi-Fi OFF + BT OFF → Consecutive Warm Reboots: PASS
 
-> **Known Hardware Limitation:** On a **warm reboot** (Restart), avoid toggling Bluetooth OFF and ON if you also plan to toggle Wi-Fi OFF and ON in the same session. Because the M.2 slot retains standby power across a warm reboot, reloading Bluetooth firmware mid-session and then cutting Wi-Fi MAC power locks up the shared RTL8723DE power-management unit (PMU), dropping both adapters until the next reboot.
+> [!WARNING]
+> **Known Hardware Limitation (Warm Reboot + Radio Toggles)**
 >
-> After a full shutdown (cold boot), all Wi-Fi and Bluetooth toggles work normally. Even with this specific compound toggle sequence, having both adapters reliably initialize after every warm reboot is far better than losing both devices completely.
+> * **How it triggers:** On a **warm-booted session** (after clicking **Restart**), turning **Bluetooth OFF** (or toggling Bluetooth `OFF -> ON`) and **then** toggling **Wi-Fi `OFF -> ON`** 2 to 3 times will lock up the shared RTL8723DE power chip (`failed to poll offset=0x5`) and drop both radios until your next reboot.
+> * **Why it happens:** Because the M.2 slot retains 3.3V standby power across a warm reboot, changing Bluetooth's firmware state mid-session leaves the shared power-management unit (PMU) out of sync if Wi-Fi MAC power is subsequently cycled.
+> * **How to stay safe:**
+>   1. On a warm-booted session, avoid toggling Bluetooth if you also plan to toggle Wi-Fi `OFF -> ON`.
+>   2. If you need to toggle Wi-Fi `OFF -> ON` after a restart, do it *before* touching Bluetooth.
+>   3. After a **full shutdown (cold boot)**, 3.3V standby power is completely cleared and all Wi-Fi and Bluetooth toggles work normally in any order.
+>
+> *Even with this avoidable compound sequence, having both Wi-Fi and Bluetooth reliably initialize after every warm reboot is far better than losing both devices completely.*
 
 ## 6. Installation & Rollback
 
