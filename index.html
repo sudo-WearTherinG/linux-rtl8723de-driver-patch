@@ -895,6 +895,17 @@ index bf9a93d..8dd07fe 100644
 <!-- SECTION 7 -->
 
 <section id="installation">
+<div style="border-left: 4px solid #d97706; background: rgba(217, 119, 6, 0.08); padding: 12px 16px; margin: 16px 0; border-radius: 6px;">
+  <strong>Known Hardware Limitation (Warm Reboot + Rapid Radio Toggles):</strong>
+  <p style="margin: 8px 0;">On a <strong>warm-booted session</strong> (after clicking <strong>Restart</strong>), turning <strong>Bluetooth OFF</strong> (or toggling Bluetooth <code>OFF -&gt; ON</code>) and <strong>then</strong> rapidly toggling <strong>Wi-Fi <code>OFF -&gt; ON</code></strong> before nearby Wi-Fi networks finish scanning can lock up the shared RTL8723DE power chip (<code>failed to poll offset=0x5</code>) and drop both radios until your next reboot.</p>
+  <ul style="margin: 6px 0 8px 20px;">
+    <li>On a warm-booted session, avoid toggling Bluetooth if you also plan to toggle Wi-Fi <code>OFF -&gt; ON</code>.</li>
+    <li>Always wait a few seconds for nearby Wi-Fi networks (SSIDs) to appear before toggling Wi-Fi OFF again.</li>
+    <li>After a <strong>full shutdown (cold boot)</strong>, 3.3V standby power is completely cleared and all Wi-Fi and Bluetooth toggles (both slow and fast) work normally.</li>
+  </ul>
+  <p style="margin: 0;"><em>Even with this avoidable compound sequence, having both Wi-Fi and Bluetooth reliably initialize after every warm reboot is far better than losing both devices completely.</em></p>
+</div>
+
 <h2>7. Installation & Rollback</h2>
 
 <h3>Prerequisites</h3>
@@ -928,14 +939,7 @@ index bf9a93d..8dd07fe 100644
 </div>
 
 <h3>Verify Active Module Overrides</h3>
-
-<pre><code>modinfo btusb | grep -E "filename|srcversion"</code></pre>
-
-<p>
-    The <code>btusb</code> module should resolve to:
-</p>
-
-<pre><code>/lib/modules/$(uname -r)/updates/</code></pre>
+<p>Run <code>./install.sh --verify</code> (or <code>modinfo btusb | grep -E "filename|srcversion"</code>) to confirm <code>btusb.ko</code> resolves to <code>/lib/modules/$(uname -r)/updates/</code> and matches the running kernel <code>srcversion</code>.</p>
 
 <h3>Rollback to Stock Kernel Modules</h3>
 

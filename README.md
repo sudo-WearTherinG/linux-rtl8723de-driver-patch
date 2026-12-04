@@ -246,11 +246,7 @@ After installation completes, perform one full shutdown (power off completely) a
 
 ### Verify Active Override
 
-```bash
-modinfo btusb | grep -E "filename|srcversion"
-```
-
-The `btusb` module should resolve to /lib/modules/$(uname -r)/updates/.
+Run `./install.sh --verify` (or `modinfo btusb | grep -E "filename|srcversion"`) to confirm `btusb.ko` resolves to `/lib/modules/$(uname -r)/updates/` and matches the running kernel `srcversion`.
 
 ### Rollback to Stock Kernel Modules
 
@@ -266,6 +262,6 @@ The `btusb` module should resolve to /lib/modules/$(uname -r)/updates/.
 
 | Version | Scope | Summary | Status |
 | :--- | :--- | :--- | :--- |
-| **V3** | `btusb.c` only | Added `HCI_QUIRK_NON_PERSISTENT_SETUP` + per-device `usb_disable_autosuspend(data->udev)` + `btusb_shutdown()`; reverted `rtw88` back to stock. Fixes all reboot and runtime UI toggle edge cases. | **Current** |
+| **V3** | `btusb.c` only | Added `HCI_QUIRK_NON_PERSISTENT_SETUP` + per-device `usb_disable_autosuspend(data->udev)` + `btusb_shutdown()`; reverted `rtw88` back to stock. Fixes all reboot paths and standalone runtime UI toggles (see Known Hardware Limitation above). | **Current** |
 | **V2** | `btusb.c` + `rtw88` | Added `rtw_enter_ips()` in `rtw_pci_shutdown()` and `usb_disable_autosuspend()`. Fixed warm reboots, but broke runtime `BT OFF -> ON` and dual `Wi-Fi + BT OFF` toggles. | Superseded |
 | **V1** | `btusb.c` + `rtw88` | Initial prototype using module-global `enable_autosuspend = false` and manual `rtw88` shutdown flags. | Superseded |
