@@ -4,7 +4,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>RTL8723DE Shutdown Patch - Manual Installation Guide</title>
+<title>RTL8723DE Wi-Fi + Bluetooth A2DP Coexistence - Manual Patch Guide</title>
 
 <style>
 :root {
@@ -302,414 +302,163 @@ footer {
 
 <body>
 <main class="container">
-
-<header>
-<h1>Realtek RTL8723DE Warm-Reboot Fix</h1>
-<p class="muted">
-Manual kernel source modification guide for the Bluetooth USB
-and Realtek PCIe Wi-Fi shutdown handlers.
-</p>
-</header>
-
-<section>
-<h2>1. Overview</h2>
-
-<p>
-This guide explains how to manually apply the RTL8723DE
-warm-reboot shutdown patch to the Linux kernel source.
-</p>
-
-<p>
-The patch modifies a single kernel source file:
-</p>
-
-<table>
-<thead>
-<tr>
-<th>File</th>
-<th>Purpose</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>drivers/bluetooth/btusb.c</code></td>
-<td>Bluetooth USB shutdown handling</td>
-</tr>
-</tbody>
-</table>
-
-<p>
-There are four modifications in <code>drivers/bluetooth/btusb.c</code> (stock <code>rtw88</code> requires no changes). Each modification below
-shows the original code and its replacement.
-</p>
-
-<div class="instruction warning">
-<strong>Important:</strong>
-Replace only the specified code. Do not replace entire source
-files with the excerpts shown here. Preserve the surrounding
-kernel source code.
-</div>
-</section>
-
-<nav class="toc">
-<strong>Contents</strong>
-<ol>
-<li><a href="#bt-flag">Add Bluetooth shutdown flag</a></li>
-<li><a href="#bt-open">Modify btusb_open()</a></li>
-<li><a href="#bt-autosuspend">Disable USB autosuspend for RTL8723DE (0x0bda:0xb009)</a></li>
-<li><a href="#bt-shutdown">Add btusb_shutdown()</a></li>
-<li><a href="#verify">Verify modifications</a></li>
-<li><a href="#build">Build and install</a></li>
-</ol>
-</nav>
-
-<div class="page-navigation">
-    <a href="index.html" class="nav-button">
-        Back to Main Documentation
-    </a>
-</div>
-
+<header><h1>Realtek RTL8723DE Wi-Fi + Bluetooth A2DP Coexistence Fix</h1><p class="muted">Manual kernel source modification guide for <code>drivers/net/wireless/realtek/rtw88/coex.c</code>.</p></header>
+<section><h2>1. Overview</h2><p>This guide explains how to manually apply the RTL8723DE Wi-Fi + Bluetooth A2DP coexistence fix (<code>v6</code>) to <code>drivers/net/wireless/realtek/rtw88/coex.c</code>.</p><table><thead><tr><th>File</th><th>Purpose</th></tr></thead><tbody><tr><td><code>drivers/net/wireless/realtek/rtw88/coex.c</code></td><td>Wi-Fi + Bluetooth coexistence TDMA &amp; PTA priority tables</td></tr></tbody></table>
+<div class="instruction warning"><strong>Important:</strong> Replace only the specified code blocks. Preserve surrounding kernel source code.</div></section>
+<nav class="toc"><strong>Contents</strong><ol><li><a href="#download-source">Download kernel driver source</a></li><li><a href="#mod-ampdu">Lift 0x20 AMPDU aggregation clamp</a></li><li><a href="#mod-idle">Full Wi-Fi airtime when Bluetooth is idle/paused</a></li><li><a href="#mod-a2dp">Dynamic 2-slot PS-Null timing during A2DP audio</a></li><li><a href="#verify">Verify modifications</a></li><li><a href="#build">Build and install</a></li></ol></nav>
+<div class="page-navigation"><a href="index.html" class="nav-button">Back to Main Documentation</a></div>
 <section id="download-source">
 <h3>Hardware Compatibility &amp; Supported Realtek Cards</h3>
 <table>
-    <thead>
-        <tr>
-            <th>Status</th>
-            <th>Chip Models</th>
-            <th>Notes</th>
-        </tr>
-    </thead>
-    <tbody>
-        <tr>
-            <td><span class="pass">VERIFIED</span></td>
-            <td><strong>RTL8723DE</strong> (<code>10ec:d723</code> / <code>0bda:b009</code>)</td>
-            <td>Physically tested and confirmed across all cold and warm reboot states.</td>
-        </tr>
-        <tr>
-            <td><span class="warn">EXPECTED</span></td>
-            <td><strong>RTL8821CE</strong>, <strong>RTL8822BE</strong>, <strong>RTL8822CE</strong>, <strong>RTL8814AE</strong></td>
-            <td>Untested on physical hardware; shares the same <code>btusb</code> shutdown path, and <code>install.sh</code> auto-detects <code>0bda:xxxx</code> via <code>lsusb</code>.</td>
-        </tr>
-        <tr>
-            <td><span class="fail">NOT APPLICABLE</span></td>
-            <td><strong>RTL8851BE</strong>, <strong>RTL8852AE/BE/CE</strong>, <strong>RTL8922AE</strong>, <strong>RTL8723AE/BE</strong>, <strong>RTL8821AE</strong></td>
-            <td>Uses <code>rtw89</code>, legacy <code>rtlwifi</code>, or standalone USB drivers instead of <code>rtw88_pci</code>.</td>
-        </tr>
-    </tbody>
+<thead><tr><th>Status</th><th>Chip Models</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td><span class="pass">VERIFIED</span></td><td><strong>RTL8723DE</strong> (<code>10ec:d723</code>)</td><td>Tested across idle, A2DP audio, and download workloads.</td></tr>
+<tr><td><span class="warn">EXPECTED</span></td><td><strong>RTL8723DS / RTL8723DU</strong></td><td>Shares the same <code>RTW_CHIP_TYPE_8723D</code> coexistence code path.</td></tr>
+<tr><td><span class="fail">UNCHANGED</span></td><td><strong>RTL8821CE / RTL8822BE / RTL8822CE</strong></td><td>Guarded by chip ID check; stock behavior preserved.</td></tr>
+</tbody>
 </table>
-
-<h2>Step 0: Download Your Running Kernel's Driver Source</h2>
-
-<p>
-Before editing the files below, download only the two affected driver folders matching your running kernel version:
-</p>
-
-<pre><code>KVER=$(uname -r | cut -d'-' -f1)
-git clone --depth 1 --filter=blob:none --sparse -b "v${KVER}" \
-  https://kernel.googlesource.com/pub/scm/linux/kernel/git/stable/linux.git linux-rtw-fix
-cd linux-rtw-fix
-git sparse-checkout set drivers/bluetooth</code></pre>
+<h2>1. Download Your Running Kernel's Driver Source</h2>
+<pre><code>mkdir -p ~/rtw88-manual &amp;&amp; cd ~/rtw88-manual
+KFULL=$(uname -r | cut -d'-' -f1)
+KMAJOR=$(uname -r | cut -d'.' -f1,2)
+URL="https://kernel.googlesource.com/pub/scm/linux/kernel/git/stable/linux.git"
+git clone --depth 1 --filter=blob:none --sparse -b "v${KFULL}" "$URL" linux-rtw-fix || \
+git clone --depth 1 --filter=blob:none --sparse -b "v${KMAJOR}" "$URL" linux-rtw-fix || \
+git clone --depth 1 --filter=blob:none --sparse "$URL" linux-rtw-fix
+cd linux-rtw-fix &amp;&amp; git sparse-checkout set drivers/net/wireless/realtek/rtw88</code></pre>
 </section>
-
-<section id="bt-flag">
-<h2>1. Add Bluetooth Shutdown Flag</h2>
-
-<div class="file">
-<strong>File:</strong>
-<code>drivers/bluetooth/btusb.c</code>
-<br>
-<strong>Location:</strong>
-Near the Bluetooth driver flag definitions.<br>
-<strong>Insertion point:</strong> Line 990
-</div>
-
-<p>
-Add a new flag named
-<code>BTUSB_NEEDS_SHUTDOWN_RESET</code>.
-</p>
-
+<section id="mod-ampdu">
+<h2>2. Lift 0x20 AMPDU Aggregation Clamp</h2>
+<div class="file"><strong>File:</strong> <code>drivers/net/wireless/realtek/rtw88/coex.c</code><br><strong>Location:</strong> Inside <code>rtw_coex_limited_wl()</code> (around line 105)</div>
 <div class="change">
-<div class="change-header">Modification 1: Bluetooth flag definition</div>
-
+<div class="change-header">Modification 1: Preserve full 802.11n packet bursts on RTL8723D</div>
 <span class="old-label">FIND THIS EXISTING CODE (IN SOURCE)</span>
-<pre><code>#define BTUSB_HW_SSR_ACTIVE    17
-#define BTUSB_WAKEUP_BROKEN    18
-#define BTUSB_RESET             19</code></pre>
-
+<pre><code>	if (!coex->under_5g && coex_dm->bt_status != COEX_BTSTATUS_NCON_IDLE) {
+		tx_limit = true;
+		tx_agg_ctrl = true;
+	}</code></pre>
 <span class="new-label">REPLACE WITH THIS CODE</span>
-<pre><code>#define BTUSB_HW_SSR_ACTIVE    17
-#define BTUSB_WAKEUP_BROKEN    18
-#define BTUSB_RESET             19
-#define BTUSB_NEEDS_SHUTDOWN_RESET    20</code></pre>
+<pre><code>	if (!coex->under_5g && coex_dm->bt_status != COEX_BTSTATUS_NCON_IDLE) {
+		tx_limit = true;
+		if (rtwdev->chip->id != RTW_CHIP_TYPE_8723D)
+			tx_agg_ctrl = true;
+	}</code></pre>
 </div>
-
-<p>
-The new flag tracks whether Bluetooth was opened during the
-current boot session.
-</p>
 </section>
-
-<section id="bt-open">
-<h2>2. Modify btusb_open()</h2>
-
-<div class="file">
-<strong>File:</strong>
-<code>drivers/bluetooth/btusb.c</code>
-<br>
-<strong>Location:</strong>
-Inside <code>static int btusb_open(struct hci_dev *hdev)</code>,
-immediately after the assignment to
-<code>needs_remote_wakeup</code>.<br>
-<strong>Insertion point:</strong> Line 2049
-</div>
-
+<section id="mod-idle">
+<h2>3. Full Wi-Fi Airtime When Bluetooth Is Idle or Paused</h2>
+<div class="file"><strong>File:</strong> <code>drivers/net/wireless/realtek/rtw88/coex.c</code><br><strong>Location:</strong> Inside <code>rtw_coex_action_bt_idle()</code> (around line 1750)</div>
 <div class="change">
-<div class="change-header">Modification 2: Track Bluetooth activation</div>
-
+<div class="change-header">Modification 2: Disable TDMA slicing when audio is paused (conn-idle)</div>
 <span class="old-label">FIND THIS EXISTING CODE (IN SOURCE)</span>
-<pre><code>data-&gt;intf-&gt;needs_remote_wakeup = 1;
-
-if (test_and_set_bit(BTUSB_INTR_RUNNING, &amp;data-&gt;flags))
-    goto done;</code></pre>
-
+<pre><code>	if (efuse->share_ant) {
+		/* Shared-Ant */
+		if (!coex_stat->wl_gl_busy) {
+			table_case = 10;
+			tdma_case = 3;
+		} else if (coex_dm->bt_status == COEX_BTSTATUS_NCON_IDLE) {</code></pre>
 <span class="new-label">REPLACE WITH THIS CODE</span>
-<pre><code>data-&gt;intf-&gt;needs_remote_wakeup = 1;
-set_bit(BTUSB_NEEDS_SHUTDOWN_RESET, &amp;data-&gt;flags);
-
-if (test_and_set_bit(BTUSB_INTR_RUNNING, &amp;data-&gt;flags))
-    goto done;</code></pre>
+<pre><code>	if (efuse->share_ant) {
+		/* Shared-Ant */
+		if (rtwdev->chip->id == RTW_CHIP_TYPE_8723D) {
+			table_case = 2;
+			tdma_case = 0;
+		} else if (!coex_stat->wl_gl_busy) {
+			table_case = 10;
+			tdma_case = 3;
+		} else if (coex_dm->bt_status == COEX_BTSTATUS_NCON_IDLE) {</code></pre>
 </div>
-
-<p>
-The new <code>set_bit()</code> call records that Bluetooth
-has been opened.
-</p>
-
-<p>
-During shutdown, the flag determines whether the controller
-should undergo the Bluetooth shutdown reset sequence.
-</p>
 </section>
-
-<section id="bt-autosuspend">
-<h2>3. Disable USB Autosuspend for RTL8723DE (0x0bda:0xb009)</h2>
-
-<div class="file">
-<strong>File:</strong>
-<code>drivers/bluetooth/btusb.c</code>
-<br>
-<strong>Location:</strong>
-Inside <code>btusb_probe()</code> under the <code>BTUSB_REALTEK</code> block.<br>
-<strong>Insertion point:</strong> Line 4438
-</div>
-
-<p>
-Disable USB runtime autosuspend specifically for <code>0x0bda:0xb009</code> so
-toggling Bluetooth off mid-session does not drop the USB half into L2/D2 suspend
-while PCIe Wi-Fi remains active.
-</p>
-
+<section id="mod-a2dp">
+<h2>4. Dynamic 2-Slot PS-Null Timing During A2DP Audio</h2>
+<div class="file"><strong>File:</strong> <code>drivers/net/wireless/realtek/rtw88/coex.c</code><br><strong>Location:</strong> Inside <code>rtw_coex_action_bt_a2dp()</code> (around line 2070)</div>
 <div class="change">
-<div class="change-header">Modification 3: Disable USB autosuspend on 0x0bda:0xb009</div>
-
+<div class="change-header">Modification 3: Switch between 48% Wi-Fi (busy) and 32% Wi-Fi (idle) with PS-Null</div>
 <span class="old-label">FIND THIS EXISTING CODE (IN SOURCE)</span>
-<pre><code>		/* Realtek devices need to set remote wakeup on auto-suspend */
-		set_bit(BTUSB_WAKEUP_AUTOSUSPEND, &amp;data-&gt;flags);
-		set_bit(BTUSB_USE_ALT3_FOR_WBS, &amp;data-&gt;flags);</code></pre>
+<pre><code>	if (efuse->share_ant) {
+		/* Shared-Ant */
+		if (coex_stat->wl_gl_busy && coex_stat->wl_noisy_level == 0)
+			table_case = 12;
+		else
+			table_case = 9;
 
+		if (coex_stat->wl_connecting || !coex_stat->wl_gl_busy)
+			tdma_case = 14;
+		else
+			tdma_case = 13;
+	} else {</code></pre>
 <span class="new-label">REPLACE WITH THIS CODE</span>
-<pre><code>		if (le16_to_cpu(data-&gt;udev-&gt;descriptor.idVendor) == 0x0bda &amp;&amp;
-		    le16_to_cpu(data-&gt;udev-&gt;descriptor.idProduct) == 0xb009) {
-			usb_disable_autosuspend(data->udev);
-			hci_set_quirk(hdev, HCI_QUIRK_NON_PERSISTENT_SETUP);
+<pre><code>	if (efuse->share_ant) {
+		/* Shared-Ant */
+		if (rtwdev->chip->id == RTW_CHIP_TYPE_8723D) {
+			bool wl_need_wifi = coex_stat->wl_gl_busy ||
+					    (rtwdev->stats.tx_cnt +
+					     rtwdev->stats.rx_cnt > 60);
+
+			if (wl_need_wifi && coex_stat->wl_noisy_level == 0)
+				table_case = 14;
+			else
+				table_case = 12;
+
+			if (coex_stat->wl_connecting) {
+				tdma_case = 14;
+			} else if (!wl_need_wifi) {
+				slot_type = 0;
+				tdma_case = 4;
+			} else {
+				slot_type = 0;
+				tdma_case = 3;
+			}
 		} else {
-			/* Realtek devices need to set remote wakeup on auto-suspend */
-			set_bit(BTUSB_WAKEUP_AUTOSUSPEND, &amp;data-&gt;flags);
+			if (coex_stat->wl_gl_busy &&
+			    coex_stat->wl_noisy_level == 0)
+				table_case = 12;
+			else
+				table_case = 9;
+
+			if (coex_stat->wl_connecting || !coex_stat->wl_gl_busy)
+				tdma_case = 14;
+			else
+				tdma_case = 13;
 		}
-		set_bit(BTUSB_USE_ALT3_FOR_WBS, &amp;data-&gt;flags);</code></pre>
-</div>
-
-<p>
-Keeping the USB Bluetooth interface out of runtime autosuspend prevents the
-shared RTL8723DE power rail from wedging when Bluetooth is turned off before a
-warm reboot.
-</p>
-
-<div class="note-box">
-<span class="note-title">[ Important ] Check Your USB ID Before Compiling</span><br>
-<strong>Using a different Realtek combo card (e.g., RTL8822BE or RTL8821CE)?</strong><br>
-This check grants your specific USB adapter an autosuspend exception. If the IDs do not match your card, warm reboots after turning Bluetooth OFF mid-session will still fail. Run <code>lsusb</code> to verify your adapter's Vendor and Product IDs (standard RTL8723DE cards report <code>0bda:b009</code>), and replace <code>0x0bda</code> and <code>0xb009</code> only if your output shows different IDs.<br><br>
-<strong>Example <code>lsusb</code> output:</strong><br>
-<code>Bus 001 Device 003: ID 0bda:b009 Realtek Semiconductor Corp. Realtek Bluetooth 4.2 Adapter</code>
+	} else {</code></pre>
 </div>
 </section>
-
-<section id="bt-shutdown">
-<h2>4. Add btusb_shutdown()</h2>
-
-<div class="file">
-<strong>File:</strong>
-<code>drivers/bluetooth/btusb.c</code>
-<br>
-<strong>Location:</strong>
-Immediately before the declaration of
-<code>static struct usb_driver btusb_driver</code>.<br>
-<strong>Insertion point:</strong> Line 4808
-</div>
-
-<p>
-Add the following complete function immediately before the
-<code>btusb_driver</code> structure.
-</p>
-
-<div class="change">
-<div class="change-header">Modification 4: New Bluetooth shutdown handler</div>
-
-<span class="old-label">FIND THIS EXISTING CODE (IN SOURCE)</span>
-<pre><code>static struct usb_driver btusb_driver = {
-    .name       = "btusb",
-    .probe      = btusb_probe,
-    .disconnect = btusb_disconnect,
-    .suspend    = pm_ptr(btusb_suspend),
-    .resume     = pm_ptr(btusb_resume),
-    .id_table   = btusb_table,
-    .supports_autosuspend = 1,</code></pre>
-
-<span class="new-label">REPLACE WITH THIS CODE</span>
-<pre><code>static void btusb_shutdown(struct usb_interface *intf)
-{
-    struct btusb_data *data = usb_get_intfdata(intf);
-    struct hci_dev *hdev;
-    int err = -1;
-
-    if (!data || intf != data-&gt;intf)
-        return;
-
-    hdev = data-&gt;hdev;
-    data-&gt;intf-&gt;needs_remote_wakeup = 0;
-    data-&gt;udev-&gt;do_remote_wakeup = 0;
-
-    if (test_and_clear_bit(BTUSB_NEEDS_SHUTDOWN_RESET, &amp;data-&gt;flags) &amp;&amp;
-        hdev-&gt;shutdown) {
-        err = usb_autopm_get_interface(data-&gt;intf);
-        if (!err)
-            hdev-&gt;shutdown(hdev);
-    }
-
-    btusb_stop_traffic(data);
-    usb_kill_anchored_urbs(&amp;data-&gt;tx_anchor);
-
-    if (!err)
-        usb_autopm_put_interface(data-&gt;intf);
-}
-
-static struct usb_driver btusb_driver = {
-    .name       = "btusb",
-    .probe      = btusb_probe,
-    .disconnect = btusb_disconnect,
-    .shutdown   = btusb_shutdown,
-    .suspend    = pm_ptr(btusb_suspend),
-    .resume     = pm_ptr(btusb_resume),
-    .id_table   = btusb_table,
-    .supports_autosuspend = 1,
-    .disable_hub_initiated_lpm = 1,</code></pre>
-</div>
-
-<p>
-The replacement includes both the new shutdown function and
-the registration of that function in the USB driver structure.
-</p>
-</section>
-
 <section id="verify">
 <h2>5. Verify the Modifications</h2>
+<pre><code># 1. Verify AMPDU clamp exception
+grep -n -A 8 "rtw_coex_limited_wl" drivers/net/wireless/realtek/rtw88/coex.c
 
-<p>
-After making all four changes, verify that the source files
-contain the new definitions and functions.
-</p>
+# 2. Verify BT idle/paused 100% Wi-Fi allocation
+grep -n -A 10 "rtw_coex_action_bt_idle" drivers/net/wireless/realtek/rtw88/coex.c
 
-<h3>Bluetooth flag</h3>
-
-<pre><code>grep -n "BTUSB_NEEDS_SHUTDOWN_RESET" \
-    drivers/bluetooth/btusb.c</code></pre>
-
-<h3>RTL8723DE autosuspend &amp; non-persistent setup quirks</h3>
-
-<pre><code>grep -n -C 3 "HCI_QUIRK_NON_PERSISTENT_SETUP" \
-    drivers/bluetooth/btusb.c</code></pre>
-
-<h3>Bluetooth shutdown handler</h3>
-
-<pre><code>grep -n -A 30 "static void btusb_shutdown" \
-    drivers/bluetooth/btusb.c</code></pre>
-
-<h3>Bluetooth driver registration</h3>
-
-<pre><code>grep -n -A 12 "static struct usb_driver btusb_driver" \
-    drivers/bluetooth/btusb.c</code></pre>
-
-<div class="instruction warning">
-<strong>Source compatibility:</strong>
-The code excerpts correspond to the supplied kernel source
-and patch context. Kernel versions can change function
-signatures, structure definitions, and surrounding code.
-Do not assume that identical line numbers apply to other
-kernel versions.
-</div>
+# 3. Verify dynamic A2DP 2-slot PS-Null timing
+grep -n -A 22 "rtw_coex_action_bt_a2dp" drivers/net/wireless/realtek/rtw88/coex.c</code></pre>
 </section>
-
 <section id="build">
 <h2>6. Build and Install</h2>
-
-<p>
-From inside your modified kernel source directory (e.g., <code>linux-rtw-fix</code>), compile the two driver modules against your running kernel headers and copy them into <code>updates/</code>.
-</p>
-
-<h3>Compile the patched modules</h3>
-
-<pre><code>make -C /usr/lib/modules/$(uname -r)/build M=$(pwd)/drivers/bluetooth modules</code></pre>
-
-<h3>Install to updates/ and refresh module map</h3>
-
-<pre><code>sudo mkdir -p /usr/lib/modules/$(uname -r)/updates
-sudo cp drivers/bluetooth/{btusb,btrtl,btmtk,btintel,btbcm}.ko /usr/lib/modules/$(uname -r)/updates/
-sudo depmod -a</code></pre>
-
-<p>
-Once installation completes, perform a complete shutdown
-and power the machine back on.
-</p>
-
-<h3>Verify active modules</h3>
-
-<pre><code>modinfo btusb | grep -E "filename|srcversion"</code></pre>
-
-<p>
-The <code>btusb</code> module should resolve to:
-</p>
-
-<pre><code>/lib/modules/$(uname -r)/updates/</code></pre>
-
+<pre><code>cd ~/rtw88-manual/linux-rtw-fix/drivers/net/wireless/realtek/rtw88
+make -C /usr/lib/modules/$(uname -r)/build M=$(pwd) rtw88_core.ko -j$(nproc)
+sudo mkdir -p /usr/lib/modules/$(uname -r)/updates
+sudo cp rtw88_core.ko /usr/lib/modules/$(uname -r)/updates/
+sudo depmod -a
+sudo modprobe -r rtw88_8723de rtw88_8723d rtw88_8723x rtw88_pci rtw88_core 2>/dev/null || true
+sudo modprobe rtw88_8723de</code></pre>
+<h3>Verify Active Module</h3>
+<pre><code>modinfo -F filename rtw88_core
+sudo cat /sys/kernel/debug/ieee80211/phy*/rtw88/coex_info | grep -E "BT status|TDMA|Table"</code></pre>
+<p><em>Tip: If you cloned the repository, you can also run <code>./install_v6.sh --verify</code> (read-only) for a human-readable summary of the live antenna split and priority mode.</em></p>
 <h3>Rollback</h3>
-
-<p>
-To remove the patched modules and return to the stock
-kernel modules:
-</p>
-
-<pre><code>for mod in btusb btrtl btmtk btintel btbcm; do
-    sudo rm -f "/usr/lib/modules/$(uname -r)/updates/${mod}.ko"
-done
-sudo depmod -a</code></pre>
+<pre><code>sudo rm -f /usr/lib/modules/$(uname -r)/updates/rtw88_core.ko*
+sudo depmod -a
+sudo modprobe -r rtw88_8723de rtw88_8723d rtw88_8723x rtw88_pci rtw88_core 2>/dev/null || true
+sudo modprobe rtw88_8723de</code></pre>
+<div class="note-box">
+<span class="note-title">[ Important ] Secure Boot &amp; Compressed Modules</span><br>
+<strong>Using Secure Boot or a distro with <code>.ko.zst</code> compressed kernel modules?</strong><br>
+If <code>modprobe</code> rejects the unsigned module, disable Secure Boot in BIOS or sign <code>rtw88_core.ko</code> with <code>mokutil</code>. If <code>modinfo -F filename rtw88_core</code> still points to <code>kernel/.../rtw88_core.ko.zst</code> after <code>depmod -a</code>, compress it with:<br><br>
+<code>sudo zstd -f rtw88_core.ko -o /lib/modules/$(uname -r)/updates/rtw88_core.ko.zst &amp;&amp; sudo depmod -a</code>
+</div>
 </section>
-
-<footer>
-<p>Realtek RTL8723DE Warm-Reboot Shutdown Patch</p>
-<p>Modified kernel driver: btusb (stock rtw88 unchanged)</p>
-</footer>
-
-</main>
-</body>
-</html>
-
+<footer><p>Realtek RTL8723DE Wi-Fi + Bluetooth A2DP Coexistence Patch</p><p>Modified kernel driver: drivers/net/wireless/realtek/rtw88/coex.c</p></footer>
+</main></body></html>

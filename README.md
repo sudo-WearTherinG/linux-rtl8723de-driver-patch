@@ -1,267 +1,191 @@
-# Realtek RTL8723DE (`10ec:d723` / `0bda:b009`) Warm-Reboot Hang & Coexistence Analysis
+# Realtek RTL8723DE (`10ec:d723` / `0bda:b009`) 2.4 GHz Wi-Fi + Bluetooth Coexistence Analysis
 
-- **Interactive Web Guide:** [Open Interactive Guide](https://sudo-WearTherinG.github.io/linux-rtl8723de-driver-patch/)
+- **Interactive Web Guide:** [Open Interactive Guide](https://sudo-wearthering.github.io/rtw88-8723de-coex-fix/index.html)
+- **Manual Source Patch Guide:** [View HTML Guide](https://sudo-wearthering.github.io/rtw88-8723de-coex-fix/apply_yourself_guide.html)
 
-- **Manual Future-Kernel Guide:** [View HTML Guide](https://sudo-WearTherinG.github.io/linux-rtl8723de-driver-patch/apply_yourself_guide.html)
- 
+- **Companion Warm-Reboot Fix (`btusb.c`):** [linux-rtl8723de-driver-patch](https://github.com/sudo-WearTherinG/linux-rtl8723de-driver-patch/) ([Web Guide](https://sudo-wearthering.github.io/linux-rtl8723de-driver-patch/))
 
-
-## 1. Hardware & System Overview
-
-The **Realtek RTL8723DE** M.2 combo adapter integrates two distinct host bus interfaces onto a single silicon die sharing an internal power-management unit, coexistence scheduler, and a single (`1x1`) 2.4 GHz antenna:
-
-| Function | Bus Interface | PCI / USB ID | Linux Kernel Driver |
-| :--- | :--- | :--- | :--- |
-| **Wi-Fi (802.11b/g/n)** | PCIe | `10ec:d723` | `rtw88_8723de` (`rtw88_core rtw88_pci`) |
-| **Bluetooth (4.2)** | USB | `0bda:b009` | `btusb` + `btrtl` |
-
-- **Tested Platform:** HP Laptop (`15-da0xxx`), Arch-based Omarchy Linux (`7.2.15-4-omarchy`)
-- **Firmware Versions:** Wi-Fi `48.0.0` (`H2C version 0`), Bluetooth `rtl8723d_fw.bin` (`0x828a96f1`)
-
-### Hardware Compatibility & Supported Realtek Cards
-
-| Status | Chip Models | Notes |
-| :--- | :--- | :--- |
-| **Verified** | **RTL8723DE** (`10ec:d723` / `0bda:b009`) | Physically tested and confirmed across all cold and warm reboot states. |
-| **Expected (Untested)** | **RTL8821CE**, **RTL8822BE**, **RTL8822CE**, **RTL8814AE** | Shares the same `btusb` shutdown path; `install.sh` auto-detects `0bda:xxxx` via `lsusb`. |
-| **Not Applicable** | **RTL8851BE**, **RTL8852AE/BE/CE**, **RTL8922AE**, **RTL8723AE/BE**, **RTL8821AE** | Uses `rtw89`, legacy `rtlwifi`, or standalone USB drivers instead of `rtw88_pci`. |
-
----
-
-## 2. The Two Distinct Issues on RTL8723DE
-
-### Issue A: Complete Loss of Wi-Fi and Bluetooth After Warm Reboot (Kernel Driver Bug)
-
-When performing a warm reboot (`reboot` / `systemctl reboot`) from a cold boot with internal Bluetooth active, **both** the USB Bluetooth controller and PCIe Wi-Fi adapter fail to initialize on the next boot.
-
-#### Kernel Log Evidence (`dmesg` / `journalctl -k`)
-
-1. **USB Bluetooth fails enumeration first (`-71` / `EPROTO`):**
-
-   ```text
-   usb 1-6: new full-speed USB device number 3 using xhci_hcd
-   usb 1-6: device descriptor read/64, error -71
-   usb 1-6: Device not responding to setup address.
-   usb 1-6: device not accepting address 5, error -71
-   ```
-
-2. **PCIe Wi-Fi fails MAC power-on immediately afterward (-16 / -EBUSY):**
-
-   ```text
-   rtw88_8723de 0000:02:00.0: Firmware version 48.0.0, H2C version 0
-   rtw88_8723de 0000:02:00.0: failed to poll offset=0x5 mask=0x1 value=0x0
-   rtw88_8723de 0000:02:00.0: mac power on failed
-   rtw88_8723de 0000:02:00.0: failed to power on mac
-   rtw88_8723de 0000:02:00.0: failed to setup chip efuse info
-   rtw88_8723de 0000:02:00.0: probe with driver rtw88_8723de failed with error -16
-   ```
-
-   - offset=0x5 (mask=0x1) corresponds to BIT_APFM_ONMAC in REG_APS_FSMCO + 1 (the shared Auto Power-On MAC state machine). Because the shared silicon power domain was not cleanly reset prior to the warm reset, polling for 0x0 times out and returns -EBUSY (-16).
-
-### Issue B: 2.4 GHz Single-Antenna Coexistence Throughput Collapse (Firmware/Hardware Limit)
-
-When streaming A2DP Bluetooth audio over internal Bluetooth (0bda:b009) while connected to 2.4 GHz Wi-Fi (rtw88_8723de):
-
-- Wi-Fi RX bitrates collapse to 1–2 MBit/s (CCK_1M) and dmesg logs:
-
-  ```text
-  rtw88_8723de 0000:02:00.0: failed to get tx report from firmware
-  ```
-
-- Root cause: The RTL8723DE is a 1x1 single-antenna chip. Time-division multiplexing (TDMA) arbitration between Bluetooth SCO/A2DP slots and 2.4 GHz Wi-Fi frames is executed inside Realtek's closed-source firmware (rtw8723d_fw.bin), starving Wi-Fi RX/TX windows during continuous audio streaming.
-- Workaround: Disabling internal Realtek Bluetooth (0bda:b009) and offloading Bluetooth audio to an external USB Bluetooth adapter eliminates single-antenna 2.4 GHz airtime contention completely.
-
----
-
-## 3. Empirical Reboot State Matrix (Unpatched Kernel 7.2.15)
-
-Controlled testing across cold boots and consecutive warm reboots established the exact trigger condition:
-
-| Initial State Before Reboot | Warm Reboot #1 | Warm Reboot #2 (from broken state) |
-| :--- | :--- | :--- |
-| Cold boot → BT ON, Wi-Fi ON | FAIL (both vanish) | PASS (both recover) |
-| Cold boot → BT ON, Wi-Fi OFF | FAIL (both vanish) | PASS (both recover) |
-| Cold boot → BT OFF, Wi-Fi ON | PASS | PASS |
-| Cold boot → BT OFF, Wi-Fi OFF | PASS | PASS |
-
-### Key Takeaways from the Matrix
-
-1. Bluetooth's pre-reboot state is the decisive trigger: Whether Wi-Fi is ON or OFF before reboot does not prevent the failure if internal Bluetooth was active.
-2. A second warm reboot from a broken state always recovers: Because neither btusb nor rtw88_8723de successfully probed or loaded firmware during the failed boot, the chip sits unconfigured during the subsequent warm reboot and resets cleanly.
-
----
-
-## 4. Kernel Source Root-Cause Analysis
-
-### 1. Missing .shutdown Handler in drivers/bluetooth/btusb.c
-
-- In drivers/bluetooth/btrtl.c, Realtek defines btrtl_shutdown_realtek(struct hci_dev *hdev), which sends HCI_OP_RESET with the explicit vendor comment:
-
-  ```c
-  /* According to the vendor driver, BT must be reset on close to avoid
-   * firmware crash.
-   */
-  ```
-
-- However, btusb_driver (drivers/bluetooth/btusb.c) registers .disconnect = btusb_disconnect, but omits .shutdown.
-- During kernel_restart() → device_shutdown(), .disconnect is not called. When userspace (systemd) stops bluetooth.service moments before kernel device shutdown, btusb_close() leaves needs_remote_wakeup = 1 armed on the USB interface (BTUSB_WAKEUP_AUTOSUSPEND) while Realtek firmware remains resident in chip RAM.
-
-### 2. Critical Deadlocks & Edge Cases Discovered During Testing
-
-1. **Never call btusb_disconnect() or usb_reset_device() inside usb_driver.shutdown():**
-   - device_shutdown() already holds device_lock(&udev->dev). Calling hci_unregister_dev() (via btusb_disconnect) or usb_reset_device() inside .shutdown() deadlocks on the USB device mutex and triggers a kernel panic during reboot.
-
-2. **Never wake an autosuspended Bluetooth controller if it was never opened during that boot:**
-   - Calling usb_autopm_get_interface() unconditionally in btusb_shutdown() when Bluetooth was already toggled OFF in userspace wakes the suspended controller (RPM_ACTIVE), while __hci_cmd_sync() aborts with -ENETDOWN (!HCI_UP)—causing consecutive reboots with Bluetooth OFF to wedge on Reboot #2.
-   - Tracking BTUSB_NEEDS_SHUTDOWN_RESET in btusb_open() ensures btusb_shutdown() wakes and resets the controller only when Bluetooth was actually opened during that session, while always clearing needs_remote_wakeup = 0 and stopping active URBs.
-
----
-
-## 5. Final Verified Kernel Patch (v7.2.15 — `btusb.c`)
-
-```diff
---- orig/src/drivers/bluetooth/btusb.c	2026-12-03 20:35:55.061052293 +0530
-+++ patched/src/drivers/bluetooth/btusb.c	2026-12-03 20:35:55.129990006 +0530
-@@ -990,6 +990,7 @@
- #define BTUSB_HW_SSR_ACTIVE	17
- #define BTUSB_WAKEUP_BROKEN	18
- #define BTUSB_RESET		19
-+#define BTUSB_NEEDS_SHUTDOWN_RESET	20
- 
- struct btusb_data {
- 	struct hci_dev       *hdev;
-@@ -2047,6 +2048,7 @@
- 	}
- 
- 	data->intf->needs_remote_wakeup = 1;
-+	set_bit(BTUSB_NEEDS_SHUTDOWN_RESET, &data->flags);
- 
- 	if (test_and_set_bit(BTUSB_INTR_RUNNING, &data->flags))
- 		goto done;
-@@ -4435,8 +4437,14 @@
- 		hdev->reset = btusb_rtl_reset;
- 		hdev->hw_error = btusb_rtl_hw_error;
- 
--		/* Realtek devices need to set remote wakeup on auto-suspend */
--		set_bit(BTUSB_WAKEUP_AUTOSUSPEND, &data->flags);
-+		if (le16_to_cpu(data->udev->descriptor.idVendor) == 0x0bda &&
-+		    le16_to_cpu(data->udev->descriptor.idProduct) == 0xb009) {
-+			usb_disable_autosuspend(data->udev);
-+			hci_set_quirk(hdev, HCI_QUIRK_NON_PERSISTENT_SETUP);
-+		} else {
-+			/* Realtek devices need to set remote wakeup on auto-suspend */
-+			set_bit(BTUSB_WAKEUP_AUTOSUSPEND, &data->flags);
-+		}
- 		set_bit(BTUSB_USE_ALT3_FOR_WBS, &data->flags);
- 	}
- 
-@@ -4580,6 +4588,10 @@
- 	if (!data)
- 		return;
- 
-+	if (le16_to_cpu(data->udev->descriptor.idVendor) == 0x0bda &&
-+	    le16_to_cpu(data->udev->descriptor.idProduct) == 0xb009)
-+		usb_enable_autosuspend(data->udev);
-+
- 	hdev = data->hdev;
- 	usb_set_intfdata(data->intf, NULL);
- 
-@@ -4805,10 +4817,38 @@
- }
- #endif
- 
-+static void btusb_shutdown(struct usb_interface *intf)
-+{
-+	struct btusb_data *data = usb_get_intfdata(intf);
-+	struct hci_dev *hdev;
-+	int err = -1;
-+
-+	if (!data || intf != data->intf)
-+		return;
-+
-+	hdev = data->hdev;
-+	data->intf->needs_remote_wakeup = 0;
-+	data->udev->do_remote_wakeup = 0;
-+
-+	if (test_and_clear_bit(BTUSB_NEEDS_SHUTDOWN_RESET, &data->flags) &&
-+	    hdev->shutdown) {
-+		err = usb_autopm_get_interface(data->intf);
-+		if (!err)
-+			hdev->shutdown(hdev);
-+	}
-+
-+	btusb_stop_traffic(data);
-+	usb_kill_anchored_urbs(&data->tx_anchor);
-+
-+	if (!err)
-+		usb_autopm_put_interface(data->intf);
-+}
-+
- static struct usb_driver btusb_driver = {
- 	.name		= "btusb",
- 	.probe		= btusb_probe,
- 	.disconnect	= btusb_disconnect,
-+	.shutdown	= btusb_shutdown,
- 	.suspend	= pm_ptr(btusb_suspend),
- 	.resume		= pm_ptr(btusb_resume),
- 	.id_table	= btusb_table,
-```
-
-### Post-Patch Verification Matrix
-
-- Cold boot → Wi-Fi ON + BT ON → Consecutive Warm Reboots: PASS
-- Cold boot → Wi-Fi OFF + BT ON → Consecutive Warm Reboots: PASS
-- Cold boot → Wi-Fi ON + BT OFF → Consecutive Warm Reboots: PASS
-- Cold boot → Wi-Fi OFF + BT OFF → Consecutive Warm Reboots: PASS
-
-> [!WARNING]
-> **Known Hardware Limitation (Warm Reboot + Rapid Radio Toggles)**
->
-> * **How it triggers:** On a **warm-booted session** (after clicking **Restart**), turning **Bluetooth OFF** (or toggling Bluetooth `OFF -> ON`) and **then** rapidly toggling **Wi-Fi `OFF -> ON`** before nearby Wi-Fi networks finish scanning can lock up the shared RTL8723DE power chip (`failed to poll offset=0x5`) and drop both radios until your next reboot.
-> * **Why it happens:** Because the M.2 slot retains 3.3V standby power across a warm reboot, changing Bluetooth's firmware state mid-session and then cutting Wi-Fi MAC power mid-scan knocks the shared power-management unit (PMU) out of sync.
-> * **How to stay safe:**
->   1. On a warm-booted session, avoid toggling Bluetooth if you also plan to toggle Wi-Fi `OFF -> ON`.
->   2. Always wait a few seconds for nearby Wi-Fi networks (SSIDs) to appear before toggling Wi-Fi OFF again.
->   3. After a **full shutdown (cold boot)**, 3.3V standby power is completely cleared and all Wi-Fi and Bluetooth toggles (both slow and fast) work normally.
->
-> *Even with this avoidable compound sequence, having both Wi-Fi and Bluetooth reliably initialize after every warm reboot is far better than losing both devices completely.*
-
-## 6. Installation & Rollback
+## Quickstart (Any Linux Distro & Kernel)
 
 ### Prerequisites
+Install your distro's kernel headers, `git`, `make`, `gcc`, and `python3` (e.g. `sudo pacman -S linux-headers base-devel git python` on Arch/Omarchy, or `sudo apt install linux-headers-$(uname -r) build-essential git python3` on Debian/Ubuntu).
 
-See REQUIREMENTS.txt to install matching kernel headers and build tools (base-devel and linux-headers / linux-omarchy-headers).
-
-### Install
-
+### Install, Verify, or Uninstall
 ```bash
-chmod +x install.sh
-./install.sh             # show available modes
-./install.sh --dry-run   # optional: test USB ID detection & build without installing
-./install.sh --install   # compile and install patched kernel modules
-./install.sh --verify    # verify the patched module is active and list updates/
+chmod +x install_v6.sh
+./install_v6.sh --install    # Fetches matching kernel source, builds & loads patched rtw88_core
+./install_v6.sh --verify     # Shows live hardware TDMA split, priority table, and human summary
+./install_v6.sh --uninstall  # Reverts cleanly to the stock distro kernel module
 ```
-
-After installation completes, perform one full shutdown (power off completely) and power back on so the patched modules load cleanly.
-
-### Verify Active Override
-
-Run `./install.sh --verify` (or `modinfo btusb | grep -E "filename|srcversion"`) to confirm `btusb.ko` resolves to `/lib/modules/$(uname -r)/updates/` and matches the running kernel `srcversion`.
-
-### Rollback to Stock Kernel Modules
-
-```bash
-./install.sh --uninstall
-```
-
-> **Update (`0x0bda:0xb009` Autosuspend Quirk):** Also disables USB runtime autosuspend (`usb_disable_autosuspend(data->udev)`) for `0x0bda:0xb009` in `btusb.c` so toggling Bluetooth off mid-session does not wedge the shared power rail across warm reboots.
 
 ---
 
-## 7. Patch Version History
+## 1. Hardware & Test Platform
+- **Adapter:** Realtek RTL8723DE M.2 Combo (`10ec:d723` PCIe Wi-Fi + `0bda:b009` USB Bluetooth 4.2), 1x1 SISO 2.4 GHz single shared antenna (`Mech/ RFE = Shared/ 0`, `REG_BB_SEL_BTG` `0x948 = 0x99000080` / AUX path).
+- **Platform:** HP Laptop `15-da0xxx` (`15-da0325TU`, Board `84A6`, PCI Subsystem `103c:8319`), Arch-based Omarchy Linux (`7.2.15-4-omarchy`), Wi-Fi FW `48.0.0`, BT FW `0x828a96f1`.
+- **Companion Fix:** Stacked cleanly on top of the `btusb.c` warm-reboot shutdown/autosuspend patch (`linux-rtl8723de-driver-patch`).
 
-| Version | Scope | Summary | Status |
+---
+
+## 2. Root-Cause Findings in `drivers/net/wireless/realtek/rtw88/coex.c`
+
+### Finding A: Starved TDMA Slice & Missing PS-Null Buffering (`rtw_coex_action_bt_a2dp`)
+- In stock `coex.c`, when `efuse->share_ant` is true and A2DP audio streams, `rtw_coex_action_bt_a2dp()` selects `TDMA case-13/14` (`51 08 03 10 54/55`) with `Table 9/12`.
+- Byte 1 (`0x08`) restricts Wi-Fi to the minimum possible airtime slice (**8% Wi-Fi / 92% Bluetooth**, live HW Reg `0x08`), while Byte 0 (`0x51`, bit `0x20` = 0) omits 802.11 Power-Save `Null` frame notification before switching the shared antenna to Bluetooth.
+- As a result, the AP continues transmitting 802.11n HT frames during Bluetooth's slot, causing massive HT CRC errors, collapsing RX rate control to `CCK_1M` (1 Mbps / ~40–500 KB/s), and triggering `failed to get tx report from firmware`.
+- **Verified in `v1`:** Switching `RTW_CHIP_TYPE_8723D` to 2-slot PS-Null TDMA (`case-4` `61 20 03 11 11` idle / `case-3` `61 30 03 11 11` busy) + `Table 14/12` restored `MCS5–MCS7` RX rates, eliminated firmware TX timeouts, and raised simultaneous A2DP + download throughput to **1.8–3.4 MB/s** with zero audio dropouts.
+
+### Finding B: AMPDU Aggregation & Rate-Fallback Clamping (`rtw_coex_limited_tx`)
+Comparing `/sys/kernel/debug/ieee80211/phy0/rtw88/coex_info` between **Bluetooth OFF** and **Bluetooth ON** revealed a second throughput limiter in `rtw_coex_limited_wl()` (`coex.c:96-110`):
+
+| Register / Field | Bluetooth OFF | Bluetooth ON (Stock `coex.c`) | Effect on Throughput |
 | :--- | :--- | :--- | :--- |
-| **V3** | `btusb.c` only | Added `HCI_QUIRK_NON_PERSISTENT_SETUP` + per-device `usb_disable_autosuspend(data->udev)` + `btusb_shutdown()`; reverted `rtw88` back to stock. Fixes all reboot paths and standalone runtime UI toggles (see Known Hardware Limitation above). | **Current** |
-| **V2** | `btusb.c` + `rtw88` | Added `rtw_enter_ips()` in `rtw_pci_shutdown()` and `usb_disable_autosuspend()`. Fixed warm reboots, but broke runtime `BT OFF -> ON` and dual `Wi-Fi + BT OFF` toggles. | Superseded |
-| **V1** | `btusb.c` + `rtw88` | Initial prototype using module-global `enable_autosuspend = false` and manual `rtw88` shutdown flags. | Superseded |
+| `0x434` (`REG_DARFRCH`) | `0x7050302` | `0x4030201` | Forces aggressive rate fallback on first retry |
+| `0x42a` (`REG_RETRY_LIMIT`) | `0x3030` | `0x0808` | Cuts max TX retries from 48 down to 8 |
+| `0x456` (`REG_AMPDU_MAX_TIME_V1`) | Unclamped | `0x20` | Truncates 802.11n AMPDU aggregation bursts (`ampdu_limit_en = true`) |
+| `0x45e[3]` (`BIT_EN_GNT_BT_AWAKE`) | `0x0` | `0x1` | Enables queue lifetime packet drops (`REG_LIFETIME_EN`) |
+
+Even when TDMA time-slicing was disabled (`case-0`), `rtw_coex_limited_wl()` continued clamping `REG_AMPDU_MAX_TIME_V1` to `0x20` and `REG_RETRY_LIMIT` to `0x0808` whenever `bt_status != COEX_BTSTATUS_NCON_IDLE`, capping throughput at ~2.0–2.4 MB/s instead of the card's 6.2 MB/s (50 Mbps) potential.
+
+---
+
+## 3. Empirical Test Log
+
+| Build / Configuration | TDMA / PTA | Wi-Fi RX Rate | Download Speed (w/ TWS A2DP) | TWS Audio Quality | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Stock Kernel (`7.2.15`)** | `case-13/14` (`51 08...`), `Table 9` | `CCK_1M` (1 Mbps) | **40–500 KB/s** | Choppy / FW timeouts | `failed to get tx report from firmware` |
+| **Test 0: Antenna Pin Swap (`0x948` `0x80`->`0x200`)** | Reverted | Dead | **0 KB/s** | Dead | Proved HP `103c:8319` is physically wired to AUX (`0x80`) |
+| **v1: `case-3` (48% Wi-Fi PS-Null) + `Table 14`** | `61 30 03 11 11`, `Table 14` | `MCS5–MCS7` | **1.8–3.4 MB/s** | Smooth, zero drops | Zero `dmesg` errors; saved in `v1_patches/` |
+| **v1: `case-2` (58% Wi-Fi PS-Null) + `Table 14`** | `61 3a 03 11 11`, `Table 14` | `MCS6` | **2.0–3.4 MB/s** | Smooth (`retry/pop = 1/3`) | Slightly higher BT retry count |
+| **v1: `case-0` (100% Wi-Fi / No TDMA) + `Table 14`** | `00 00 00 00 00`, `Table 14` | `MCS5–MCS6` | **1.5–2.4 MB/s** | Working | Still capped by `rtw_coex_limited_tx` AMPDU/retry clamp |
+| **v2 (Next): `v1` + Unclamped AMPDU / Retry Tuning** | `case-3` + `ampdu_limit_en = false` | *Testing next* | *Testing next* | *Testing next* | Testing whether lifting `0x20` AMPDU clamp unlocks full 50 Mbps |
+
+### 4. Baseline Ceiling & Airtime Math (`BT OFF` vs. `v1` vs. `v2`)
+- **BT OFF Baseline (`Fedora-KDE-Desktop-Live-45-1.4.x86_64.iso`):** **5.0–5.3 MB/s** (~42 Mbps on 50 Mbps ISP plan, 100% antenna airtime).
+- **Physics of Single-Antenna Time-Division (`2G1PORT`):** Under `v1` (`TDMA case-3`, `61 30 03 11 11`), Wi-Fi receives **48% (`0x30`)** of the shared antenna's airtime while Bluetooth receives **52%** for glitch-free A2DP streaming:
+  - `5.2 MB/s × 48% = ~2.5 MB/s` physical ceiling.
+- **`v2` (`tx_agg_ctrl = false`) Result:** Measured **~2.0 MB/s** (`MCS3–MCS4`, `pop = 9–11`), confirming that `v1` already saturates the 48% Wi-Fi time slice and `rtw_coex_limited_wl()` does not need to be altered upstream.
+- **Conclusion:** **`v1` (`v1_patches/install_advanced.sh` / `rtw88-8723d-a2dp-coex.patch`)** is the minimal, surgical upstream fix (touching only `rtw_coex_action_bt_a2dp()` for `RTW_CHIP_TYPE_8723D`).
+
+### 5. `mac80211` Link & PHY Rate Verification (`iw dev wlo1 link`)
+- **Link Rate:** `rx bitrate: 65.0 MBit/s MCS 7`, `tx bitrate: 72.2 MBit/s MCS 7 short GI` (`freq: 2412.0`, `signal: -45 dBm`, `tx retries: 0`, `tx failed: 0`, `beacon loss: 0`).
+- **Conclusion:** Hardware is operating at full 20 MHz 1x1 `MCS 7` PHY ceiling with zero MAC-layer retries; `v1` (`rtw88-8723d-a2dp-coex.patch`) is complete and ready for multi-day daily-driver validation prior to `linux-wireless` submission.
+
+### 6. `v2` High-Speed CDN Verification (`iso.omarchy.org`)
+- **Test URL:** `https://iso.omarchy.org/omarchy-4.6.0-x86.iso
+- **Active Build:** `v2` (`install_v2.sh` — `TDMA case-3` `61 30 03 11 11` + `Table 14` + `tx_agg_ctrl = false` unclamped AMPDU)
+- **Measured Speed:** **4.5–6.0 MB/s** (~36–48 Mbps, saturating the 50 Mbps / 6.25 MB/s ISP line).
+- **Updated Conclusion:** Lifting `tx_agg_ctrl` (`ampdu_limit_en = false`) alongside PS-Null TDMA `case-3` on `RTW_CHIP_TYPE_8723D` unlocks full ~50 Mbps line-rate throughput on fast edge CDNs.
+
+### 7. `v2` Simultaneous A2DP + High-Speed CDN Verification (`iso.omarchy.org`)
+- **Test URL:** `https://omarchy.org`
+- **Active Build:** `v2` (`install_v2.sh` — `TDMA case-3` `61 30 03 11 11` + `Table 14` + `tx_agg_ctrl = false`)
+- **Measured Speed (BT ON + TWS A2DP Streaming):** **2.4–3.0 MB/s sustained** (starting at 1.4 MB/s, dipping briefly to 1.9 MB/s, peaking at 2.9–3.0 MB/s).
+- **Airtime Efficiency:** `2.8 MB/s ÷ 5.8 MB/s (BT-OFF baseline) = 48.3%`, matching the 48% (`0x30`) Wi-Fi TDMA time allocation with near-zero scheduling overhead.
+
+### 8. Stock Driver A/B Comparison (`iso.omarchy.org` + TWS A2DP Streaming)
+- **Active Build:** Stock `rtw88_core.ko.zst` (`DE232D7C09CB58A219551C8`) after `./install_v2.sh --uninstall`
+- **Measured Speed (BT ON + TWS A2DP Streaming, HTTP/2 TCP):** **1.6–2.2 MB/s sustained** (started at 1.7 MB/s, peaked at 2.3 MB/s).
+- **Net Improvement of `v2` over Stock (Same CDN, Same Signal, Same HTTP/2 Stack):** **+36% to +50% sustained throughput gain** (`2.4–3.0 MB/s` vs `1.6–2.2 MB/s`), eliminating the `0x08` Wi-Fi window starvation, missing PS-Null buffering, and `0x20` AMPDU burst clamping.
+
+### 8. Stock Driver A/B Comparison (`iso.omarchy.org` + TWS A2DP Streaming)
+- **Active Build:** Stock `rtw88_core.ko.zst` (`DE232D7C09CB58A219551C8`) after `./install_v2.sh --uninstall`
+- **Measured Speed (BT ON + TWS A2DP Streaming, HTTP/2 TCP):** **1.6–2.2 MB/s sustained** (started at 1.7 MB/s, peaked at 2.3 MB/s).
+- **Net Improvement of `v2` over Stock (Same CDN, Same Signal, Same HTTP/2 Stack):** **+36% to +50% sustained throughput gain** (`2.4–3.0 MB/s` vs `1.6–2.2 MB/s`), eliminating the `0x08` Wi-Fi window starvation, missing PS-Null buffering, and `0x20` AMPDU burst clamping.
+- **Stock Driver (BT OFF Baseline on `iso.omarchy.org`):** **5.1 MB/s sustained**, matching `v2` BT-OFF (`5.0–5.8 MB/s`) and confirming zero standalone Wi-Fi regression.
+
+### 9. Cold-Boot Persistence & Multi-Gigabyte Stress Check (`mmatechnical.com` 10 GB ISO)
+- **Boot Verification:** Both `rtw88_core.ko` (`v2`, `28BC09A24F26496B2DC6A05`) and `btusb.ko` loaded automatically from `/lib/modules/7.2.15-4-omarchy/updates/` at `12.2s` with `fw version 0x828a96f1` and zero firmware errors in `dmesg`.
+- **10 GB Download Stress Test (`mmatechnical.com`):** Started at **5.0 MB/s** and sustained **3.0–3.5 MB/s** (`MCS7` TX/RX) with clean coexistence state.
+
+### 10. Reproducible 30-Second `curl` Benchmark (`v2`)
+- **BT Disconnected (`100%` Wi-Fi):** `5.07 MB/s` average (`4.89 MB/s` steady).
+- **BT Connected + TWS A2DP Audio Streaming (`case-3` `48%` Wi-Fi):** `57,253,892 bytes` in `30.00s` = **`1.82 MB/s` (`1,908,451 B/s`) average, `1.95 MB/s` steady** — zero audio dropouts and zero firmware TX timeouts.
+
+---
+
+## 11. `v3` Smart Dynamic Coexistence (`install_v3.sh` / `rtw88-8723d-a2dp-coex-v3.patch`)
+### Root-Cause Discovery in `main.c` (`rtw_watch_dog_work`) & `coex.c` (`rtw_coex_action_bt_idle`)
+1. **Unconnected Bluetooth Throttling (`COEX_BTSTATUS_NCON_IDLE`):** In stock `rtw_coex_action_bt_idle()`, when Bluetooth is powered ON with **no device connected**, the driver still applies TDMA time-slicing (`tdma_case = 3/7/17`) and `Table 10/11`, unnecessarily slicing Wi-Fi airtime.
+2. **2-Second / 100-Packet Watchdog Lag (`main.c:243`):** `rtw_watch_dog_work()` only updates `RTW_FLAG_BUSY_TRAFFIC` (`wl_gl_busy`) every 2 seconds and requires `tx_cnt > 100 || rx_cnt > 100`. Short webpage navigation bursts and YouTube audio chunks (15–80 packets) never triggered `wl_gl_busy`, leaving A2DP in idle timing during web browsing.
+
+### `v3` Airtime Split Matrix (`RTW_CHIP_TYPE_8723D`)
+
+| State | Wi-Fi Share | BT Share | TDMA / PTA Profile |
+| :--- | :--- | :--- | :--- |
+| **BT OFF (`bt_disabled`)** | **100%** | **0%** | `case-0` (`00 00...`), `Table 2` |
+| **BT ON, Disconnected (`NCON_IDLE`)** | **100%** | **0%** | `case-0` (`00 00...`), `Table 2` |
+| **A2DP Streaming + Wi-Fi Active (`>10` pkts or `wl_gl_busy`)** | **48%** | **52%** | `case-3` (`61 30 03 11 11`), `Table 14`, unclamped AMPDU |
+| **A2DP Streaming + Wi-Fi Idle (`<=10` pkts)** | **32%** | **68%** | `case-4` (`61 20 03 11 11`), `Table 12` |
+| **TWS Connected, Audio Paused (`CON_IDLE`) + Wi-Fi Active (`>10` pkts)** | **58%** | **42%** | `case-2` (`61 3a 03 11 11`), `Table 14` |
+| **TWS Connected, Audio Paused (`CON_IDLE`) + Wi-Fi Idle (`<=10` pkts)** | **32%** | **68%** | `case-4` (`61 20 03 11 11`), `Table 12` |
+
+---
+
+## 12. `v6` Final Smart Coexistence (`install_v6.sh` / `rtw88-8723d-a2dp-coex-v6.patch`)
+### Key Improvements in `v6` (`srcversion: B0345CE999596A2B2BF6E19`)
+1. **Unconnected & Paused-Audio Wi-Fi Authority (`rtw_coex_action_bt_idle`):**
+   - Sets **`table_case = 2` (`0x66555555`)** and **`tdma_case = 0`** for `RTW_CHIP_TYPE_8723D` whenever Bluetooth is disconnected (`COEX_BTSTATUS_NCON_IDLE`) or connected with audio paused (`COEX_BTSTATUS_CON_IDLE`).
+   - Prevents Bluetooth sniff/keep-alive polls from preempting Wi-Fi TCP packet trains (which occurred under `Table 14` `0xaaaa5aaa`), restoring **3.6–5.2 MB/s** download throughput even while TWS earbuds remain paired and connected.
+2. **Instant Burst-Aware A2DP Coexistence (`rtw_coex_action_bt_a2dp`):**
+   - Triggers **`table_case = 14` + 2-slot PS-Null `tdma_case = 3` (`61 30 03 11 11`, 48% Wi-Fi / 52% BT)** immediately when `coex_stat->wl_gl_busy` or `rtwdev->stats.tx_cnt + rtwdev->stats.rx_cnt > 60` (page loads, media chunks, downloads).
+   - Drops smoothly to **`table_case = 12` + PS-Null `tdma_case = 4` (`61 20 03 11 11`, 32% Wi-Fi / 68% BT)** during idle/background keepalives (`<= 60` packets), preventing lap-distance RF attenuation from causing A2DP audio dropouts.
+3. **Unclamped 802.11n AMPDU Aggregation (`rtw_coex_limited_wl`):**
+   - Keeps `tx_agg_ctrl = false` (`ampdu_limit_en = false`) on `RTW_CHIP_TYPE_8723D`, removing the `0x20` `REG_AMPDU_MAX_TIME_V1` burst truncation during coexistence.
+
+### Final `v6` Airtime & Benchmark Summary
+
+| Real-World State | Driver State | Wi-Fi / BT Share | TDMA & PTA Table | Measured Throughput & Audio |
+| :--- | :--- | :--- | :--- | :--- |
+| **Bluetooth OFF** | `bt_disabled` | **100% / 0%** | `case-0`, `Table 2` | **5.07–5.8 MB/s**, zero regression |
+| **Bluetooth ON, Disconnected** | `NCON_IDLE` | **100% / 0%** | `case-0`, `Table 2` | **3.7–5.2 MB/s**, full Wi-Fi authority |
+| **TWS Connected, Audio Paused** | `CON_IDLE` | **100% PTA / Keep-alive** | `case-0`, `Table 2` | **3.6–5.2 MB/s**, earbuds stay connected |
+| **TWS Playing Audio + Browsing/Download** | `A2DP` + `>60` pkts / `wl_gl_busy` | **48% / 52%** | `case-3` (`61 30...`), `Table 14` | **2.4–4.7 MB/s**, smooth audio, zero FW timeouts |
+| **TWS Playing Audio + Wi-Fi Idle** | `A2DP` + `<=60` pkts | **32% / 68%** | `case-4` (`61 20...`), `Table 12` | Glitch-free lap-use playback (`0` retries) |
+
+---
+
+## 13. 10-Minute Idle Coexistence Stability Benchmark (Stock Cold Boot vs. `v6`)
+To verify long-duration link stability when Bluetooth is connected (`conn-idle` / audio paused) with no active downloads or browser traffic, 600 consecutive 1-second ICMP pings (`1,800` total packets across `192.168.0.1`, `1.1.1.1`, and `8.8.8.8`) were executed via `test_10min_idle.sh` on both a cold-booted stock kernel (`DE232D7C09CB58A219551C8`) and the active `v6` kernel (`B0345CE999596A2B2BF6E19`).
+
+### Side-by-Side 10-Minute Benchmark Comparison
+
+| Metric (600s / 600 Packets per Endpoint) | Stock Kernel (`DE232D7C09CB58A219551C8`) | `v6` Patched Kernel (`B0345CE999596A2B2BF6E19`) | Observation |
+| :--- | :--- | :--- | :--- |
+| **Hardware State (`conn-idle`)** | `TDMA case-3` (`48%` Wi-Fi / `52%` BT), `Table 10(10)` | **`TDMA case-0` (`100%` Wi-Fi / `0%` BT), `Table 2(2)`** | Stock unnecessarily halves Wi-Fi airtime when audio is paused |
+| **Wi-Fi Link Rate** | `65.0 MBit/s MCS 7` | **`65.0 MBit/s MCS 7`** | Full 802.11n link rate sustained |
+| **Router (`192.168.0.1`) Latency** | `79.77 ms` avg (`5845.4 ms` max, `431.3 ms` mdev) | **`46.08–76.95 ms` avg (`1979.8–3361.5 ms` max, `179.6–233.2 ms` mdev)** | **42–66% lower max tail latency** |
+| **Cloudflare (`1.1.1.1`) Latency** | `87.98 ms` avg (`5845.5 ms` max, `433.4 ms` mdev) | **`47.75–84.77 ms` avg (`2047.6–3338.5 ms` max, `180.9–237.9 ms` mdev)** | **43–65% lower max tail latency** |
+| **Google DNS (`8.8.8.8`) Latency** | `85.94 ms` avg (`5845.2 ms` max, `430.8 ms` mdev) | **`52.86–66.06 ms` avg (`1983.5–3376.2 ms` max, `187.7–223.6 ms` mdev)** | **42–66% lower max tail latency** |
+| **Kernel Log (`dmesg`) Errors** | Zero `rtw88` errors (UFW IGMP blocks only) | **Zero `rtw88` errors (UFW IGMP blocks only)** | Complete stability across 10+ minutes |
+
+### Additional Real-World Observations
+1. **Periodic Multi-Second Latency Spikes During Idle:** Even with `iw dev wlo1 get power_save` confirmed `off`, brief ~2–3 second latency spikes occur roughly every 2–3 minutes when the system is completely idle due to NetworkManager's periodic background multi-channel Wi-Fi scan (`rtw_coex_action_wl_linkscan`), which temporarily leaves channel 1 to scan channels 2–13.
+2. **PipeWire A2DP Suspend Delay on Pause:** When pausing media playback in a browser, PipeWire keeps the Bluetooth A2DP sink active for ~3–5 seconds before suspending to `conn-idle`; once suspended, `v6` immediately restores `TDMA case-0` (`100%` Wi-Fi) and download throughput climbs back to full line speed (`3.6–5.2 MB/s`).
+3. **Archived Test Logs & Tooling (`~/rtw88_coex_patch/`):**
+   - `install_v6.sh` (`--install`, `--uninstall`, `--verify` with live hardware register percentage calculation and `Human Summary`)
+   - `test_10min_idle.sh` & `test_logs/` (archived raw reports for stock cold boot and `v6`)
+   - `~/rtw88_upstream/0001-wifi-rtw88-coex-improve-Wi-Fi-throughput-and-A2DP-coex.patch` (`scripts/checkpatch.pl --strict`: **0 errors, 0 warnings, 0 checks**)
+
+### 14. Live Stock Register Proof During Active A2DP (`8% Wi-Fi / 92% Bluetooth`)
+Running `./install_v6.sh --verify` on the stock kernel (`DE232D7C09CB58A219551C8`) while streaming A2DP audio directly confirmed the hardware register starvation:
+
+```text
+BT status/ rssi/ retry/ pop  = busy/ -46dBm/ 0/ 0
+Profiles                    = A2DP, (multi-link 0)
+TDMA                        = 51 08 03 10 54 (case-13)
+Table/ 0x6c0/ 0x6c4/ 0x6c8   = 12(12)/ 0x66555555/ 0x5a5a5aaa/ 0xf0ffffff
+Antenna Split               : 8% Wi-Fi / 92% Bluetooth (Live HW Reg 0x08)
+```
+
+With `v6` active (`B0345CE999596A2B2BF6E19`), `RTW_CHIP_TYPE_8723D` switches to **48% Wi-Fi / 52% Bluetooth (`61 30 03 11 11`, `case-3` + PS-Null)** during active transfers (`6x` more Wi-Fi airtime) and **32% Wi-Fi / 68% Bluetooth (`61 20 03 11 11`, `case-4` + PS-Null)** when Wi-Fi is idle (`4x` more Wi-Fi airtime).
+
+---
+
+## 15. Visual Proof (Stock Starvation vs. `v6` Full Line Speed)
+
+### Before (`Stock Kernel`): Wi-Fi Starved to `8%` During Active A2DP Audio
+![Stock Kernel 8% Wi-Fi Starvation](screenshots/stock-a2dp-8pct-wifi-starvation.png)
+
+### After (`v6` Patch): Full `5.0–6.5 MB/s` Line-Rate Throughput Restored
+![v6 Patched Full Speed Download](screenshots/v6-patched-full-speed-download.png)
