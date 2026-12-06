@@ -1,0 +1,85 @@
+--- orig/src/drivers/bluetooth/btusb.c	2026-12-03 20:35:55.061052293 +0530
++++ patched/src/drivers/bluetooth/btusb.c	2026-12-03 20:35:55.129990006 +0530
+@@ -990,6 +990,7 @@
+ #define BTUSB_HW_SSR_ACTIVE	17
+ #define BTUSB_WAKEUP_BROKEN	18
+ #define BTUSB_RESET		19
++#define BTUSB_NEEDS_SHUTDOWN_RESET	20
+ 
+ struct btusb_data {
+ 	struct hci_dev       *hdev;
+@@ -2047,6 +2048,7 @@
+ 	}
+ 
+ 	data->intf->needs_remote_wakeup = 1;
++	set_bit(BTUSB_NEEDS_SHUTDOWN_RESET, &data->flags);
+ 
+ 	if (test_and_set_bit(BTUSB_INTR_RUNNING, &data->flags))
+ 		goto done;
+@@ -4435,8 +4437,14 @@
+ 		hdev->reset = btusb_rtl_reset;
+ 		hdev->hw_error = btusb_rtl_hw_error;
+ 
+-		/* Realtek devices need to set remote wakeup on auto-suspend */
+-		set_bit(BTUSB_WAKEUP_AUTOSUSPEND, &data->flags);
++		if (le16_to_cpu(data->udev->descriptor.idVendor) == 0x0bda &&
++		    le16_to_cpu(data->udev->descriptor.idProduct) == 0xb009) {
++			usb_disable_autosuspend(data->udev);
++			hci_set_quirk(hdev, HCI_QUIRK_NON_PERSISTENT_SETUP);
++		} else {
++			/* Realtek devices need to set remote wakeup on auto-suspend */
++			set_bit(BTUSB_WAKEUP_AUTOSUSPEND, &data->flags);
++		}
+ 		set_bit(BTUSB_USE_ALT3_FOR_WBS, &data->flags);
+ 	}
+ 
+@@ -4580,6 +4588,10 @@
+ 	if (!data)
+ 		return;
+ 
++	if (le16_to_cpu(data->udev->descriptor.idVendor) == 0x0bda &&
++	    le16_to_cpu(data->udev->descriptor.idProduct) == 0xb009)
++		usb_enable_autosuspend(data->udev);
++
+ 	hdev = data->hdev;
+ 	usb_set_intfdata(data->intf, NULL);
+ 
+@@ -4805,10 +4817,38 @@
+ }
+ #endif
+ 
++static void btusb_shutdown(struct usb_interface *intf)
++{
++	struct btusb_data *data = usb_get_intfdata(intf);
++	struct hci_dev *hdev;
++	int err = -1;
++
++	if (!data || intf != data->intf)
++		return;
++
++	hdev = data->hdev;
++	data->intf->needs_remote_wakeup = 0;
++	data->udev->do_remote_wakeup = 0;
++
++	if (test_and_clear_bit(BTUSB_NEEDS_SHUTDOWN_RESET, &data->flags) &&
++	    hdev->shutdown) {
++		err = usb_autopm_get_interface(data->intf);
++		if (!err)
++			hdev->shutdown(hdev);
++	}
++
++	btusb_stop_traffic(data);
++	usb_kill_anchored_urbs(&data->tx_anchor);
++
++	if (!err)
++		usb_autopm_put_interface(data->intf);
++}
++
+ static struct usb_driver btusb_driver = {
+ 	.name		= "btusb",
+ 	.probe		= btusb_probe,
+ 	.disconnect	= btusb_disconnect,
++	.shutdown	= btusb_shutdown,
+ 	.suspend	= pm_ptr(btusb_suspend),
+ 	.resume		= pm_ptr(btusb_resume),
+ 	.id_table	= btusb_table,
