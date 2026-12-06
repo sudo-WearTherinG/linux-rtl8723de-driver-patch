@@ -3,6 +3,8 @@
 - **Interactive Web Guide:** [Open Interactive Guide](https://sudo-WearTherinG.github.io/linux-rtl8723de-driver-patch/)
 
 - **Manual Future-Kernel Guide:** [View HTML Guide](https://sudo-WearTherinG.github.io/linux-rtl8723de-driver-patch/apply_yourself_guide.html)
+
+- **Companion Co-existence Fix (`coex.c`):** [rtw88-8723de-coex-fix](https://github.com/sudo-WearTherinG/rtw88-8723de-coex-fix) ([Web Guide](https://sudo-wearthering.github.io/rtw88-8723de-coex-fix/index.html))
  
 
 
