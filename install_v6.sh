@@ -99,7 +99,7 @@ old_idle = """\tif (efuse->share_ant) {
 
 new_idle = """\tif (efuse->share_ant) {
 \t\t/* Shared-Ant */
-\t\tif (rtwdev->chip->id == RTW_CHIP_TYPE_8723D) {
+\t\tif (rtwdev->chip->id == RTW_CHIP_TYPE_8723D &&\n\t\t    !coex_stat->bt_hid_exist) {
 \t\t\ttable_case = 2;
 \t\t\ttdma_case = 0;
 \t\t} else if (!coex_stat->wl_gl_busy) {
