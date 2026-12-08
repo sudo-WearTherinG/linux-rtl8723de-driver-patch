@@ -1,12 +1,12 @@
 # Realtek RTL8723DE (`10ec:d723` / `0bda:b009`) Warm-Reboot Hang & Coexistence Analysis
 
-- **Interactive Web Guide:** [Open Interactive Guide](https://sudo-WearTherinG.github.io/linux-rtl8723de-driver-patch/)
+> [!NOTE]
+> **Web Documentation**  
+> [Interactive Analysis & Benchmarks](https://sudo-wearthering.github.io/linux-rtl8723de-driver-patch/index.html) · [Step-by-Step Manual Patch Guide](https://sudo-wearthering.github.io/linux-rtl8723de-driver-patch/apply_yourself_guide.html)
 
-- **Manual Future-Kernel Guide:** [View HTML Guide](https://sudo-WearTherinG.github.io/linux-rtl8723de-driver-patch/apply_yourself_guide.html)
-
-- **Companion Co-existence Fix (`coex.c`):** [rtw88-8723de-coex-fix](https://github.com/sudo-WearTherinG/rtw88-8723de-coex-fix) ([Web Guide](https://sudo-wearthering.github.io/rtw88-8723de-coex-fix/index.html))
- 
-
+> [!TIP]
+> **Companion Project (`rtw88/coex.c`):** Experiencing slow 2.4 GHz Wi-Fi (~40–500 KB/s) or firmware TX timeouts while playing Bluetooth A2DP audio or scanning for devices? Use the companion `rtw88/coex.c` coexistence patch:  
+> [rtw88-8723de-coex-fix](https://github.com/sudo-WearTherinG/rtw88-8723de-coex-fix) · [Web Guide](https://sudo-wearthering.github.io/rtw88-8723de-coex-fix/index.html)
 
 ## 1. Hardware & System Overview
 
