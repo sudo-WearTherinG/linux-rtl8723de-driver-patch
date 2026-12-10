@@ -10,7 +10,7 @@ Ubuntu / Debian:
   sudo apt update && sudo apt install -y build-essential linux-headers-$(uname -r)
 
 Fedora:
-  sudo dnf install -y "kernel-devel-$(uname -r)" gcc make git usbutils
+  sudo dnf install -y kernel-devel-$(uname -r) gcc make
 
 
 NOTE: Tested only on Omarchy.

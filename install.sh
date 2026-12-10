@@ -8,6 +8,15 @@ KREL="$(uname -r)"
 DRY_RUN=0
 MODE=""
 
+if [[ -t 1 && -z "${NO_COLOR:-}" ]]; then
+    C_GREEN=$'\033[0;32m'
+    C_YELLOW=$'\033[0;33m'
+    C_RED=$'\033[0;31m'
+    C_RESET=$'\033[0m'
+else
+    C_GREEN="" C_YELLOW="" C_RED="" C_RESET=""
+fi
+
 show_usage() {
     printf '%s\n' \
         "Usage: ./install.sh <mode> [--kernel <kver>]" \
@@ -75,21 +84,22 @@ case "${MODE}" in
         exit 0
         ;;
     verify)
-        echo "==> Checking btusb patch status for kernel ${KREL}..."
+        echo "==> Checking btusb v3 status for kernel ${KREL}..."
         ACTIVE_MOD="$(modinfo -k "${KREL}" -n btusb 2>/dev/null || echo 'not found')"
-        echo "Active module path : ${ACTIVE_MOD}"
         if [[ -f "${UPDATES_DIR}/btusb.ko" ]]; then
             DISK_VER="$(modinfo -F srcversion "${UPDATES_DIR}/btusb.ko" 2>/dev/null || echo 'unknown')"
             LIVE_VER="$(cat /sys/module/btusb/srcversion 2>/dev/null || echo 'not loaded')"
+            if [[ "${DISK_VER}" == "${LIVE_VER}" && "${KREL}" == "$(uname -r)" ]]; then
+                printf '%b\n' "${C_GREEN}[OK] v3 installed and active${C_RESET}"
+            else
+                printf '%b\n' "${C_YELLOW}[WARN] v3 installed on disk (full shutdown + power-on needed)${C_RESET}"
+            fi
+            echo "Active module path  : ${ACTIVE_MOD}"
             echo "Installed srcversion: ${DISK_VER}"
             echo "Loaded srcversion   : ${LIVE_VER}"
-            if [[ "${DISK_VER}" == "${LIVE_VER}" && "${KREL}" == "$(uname -r)" ]]; then
-                echo "Status              : INSTALLED & ACTIVE (loaded in running kernel)"
-            else
-                echo "Status              : INSTALLED ON DISK (perform one full shutdown + power-on to load)"
-            fi
         else
-            echo "Status              : NOT INSTALLED (using stock kernel driver)"
+            printf '%b\n' "${C_RED}[ERR] v3 not installed (using stock kernel driver)${C_RESET}"
+            echo "Active module path  : ${ACTIVE_MOD}"
         fi
         echo ""
         echo "==> Contents of ${UPDATES_DIR}:"
@@ -123,10 +133,19 @@ elif command -v git >/dev/null 2>&1 && [[ -f "${PATCH_FILE}" ]]; then
     KHOST="kernel."
     KHOST+="googlesource.com"
     KREPO="pub/scm/linux/kernel/git/stable/linux.git"
-    if git clone --depth 1 --branch "v${KVER}" --filter=blob:none --sparse "https://${KHOST}/${KREPO}" "${BUILD_DIR}" 2>/dev/null && \
-       git -C "${BUILD_DIR}" sparse-checkout set drivers/bluetooth 2>/dev/null; then
-        echo "==> Applying rtw8723de-btusb-shutdown.patch to Linux v${KVER}..."
-        if ! git -C "${BUILD_DIR}" apply "${PATCH_FILE}"; then
+    if git clone --depth 1 --branch "v${KVER}" --filter=blob:none --no-checkout "https://${KHOST}/${KREPO}" "${BUILD_DIR}" 2>/dev/null && \
+       git -C "${BUILD_DIR}" sparse-checkout set --no-cone /drivers/bluetooth/ && \
+       git -C "${BUILD_DIR}" checkout && \
+       [[ -f "${BUILD_DIR}/drivers/bluetooth/btusb_main.c" || -f "${BUILD_DIR}/drivers/bluetooth/btusb.c" ]]; then
+        APPLY_PATCH="${PATCH_FILE}"
+        PATCH_TARGET="drivers/bluetooth/btusb.c"
+        if [[ -f "${BUILD_DIR}/drivers/bluetooth/btusb_main.c" ]]; then
+            APPLY_PATCH="${BUILD_DIR}/adapted.patch"
+            PATCH_TARGET="drivers/bluetooth/btusb_main.c (rewritten from btusb.c)"
+            sed 's|drivers/bluetooth/btusb\.c|drivers/bluetooth/btusb_main.c|g' "${PATCH_FILE}" > "${APPLY_PATCH}"
+        fi
+        printf '%b\n' "${C_GREEN}==> Applying rtw8723de-btusb-shutdown.patch to Linux v${KVER} (${PATCH_TARGET})...${C_RESET}"
+        if ! git -C "${BUILD_DIR}" apply -p2 "${APPLY_PATCH}"; then
             echo "Warning: Patch did not apply cleanly to v${KVER}; falling back to bundled source..."
             USE_BUNDLED=1
         fi
@@ -152,10 +171,38 @@ if [[ "${USE_BUNDLED}" -eq 1 ]]; then
 fi
 
 RTL_PID=""
-if command -v lsusb >/dev/null 2>&1; then
+PID_SOURCE=""
+for dev in /sys/bus/usb/devices/*; do
+    [[ -r "${dev}/idVendor" && -r "${dev}/idProduct" ]] || continue
+    vid="$(<"${dev}/idVendor")"
+    pid="$(<"${dev}/idProduct")"
+    dclass="$([[ -r "${dev}/bDeviceClass" ]] && cat "${dev}/bDeviceClass" || true)"
+    if [[ "${vid,,}" == "0bda" ]]; then
+        is_bt=0
+        [[ "${dclass,,}" == "e0" ]] && is_bt=1
+        if [[ "${is_bt}" -eq 0 ]]; then
+            for intf in "${dev}":*; do
+                [[ -r "${intf}/bInterfaceClass" ]] || continue
+                iclass="$(<"${intf}/bInterfaceClass")"
+                if [[ "${iclass,,}" == "e0" ]]; then
+                    is_bt=1
+                    break
+                fi
+            done
+        fi
+        if [[ "${is_bt}" -eq 1 ]]; then
+            RTL_PID="${pid,,}"
+            PID_SOURCE="sysfs"
+            break
+        fi
+    fi
+done
+
+if [[ -z "${RTL_PID}" ]] && command -v lsusb >/dev/null 2>&1; then
     DETECTED_PID="$(lsusb | grep -iE '0bda:.*(bluetooth|802\.11|realtek.*bt)' | head -n1 | sed -n 's/.*0bda:\([0-9a-fA-F]\{4\}\).*/\1/p')"
     if [[ -n "${DETECTED_PID}" ]]; then
         RTL_PID="${DETECTED_PID,,}"
+        PID_SOURCE="lsusb"
     fi
 fi
 
@@ -166,13 +213,17 @@ if [[ -z "${RTL_PID}" ]]; then
     USER_PID="${USER_PID#0x}"
     if [[ "${USER_PID}" =~ ^[0-9a-fA-F]{4}$ ]]; then
         RTL_PID="${USER_PID,,}"
+        PID_SOURCE="prompt"
     else
         RTL_PID="b009"
+        PID_SOURCE="default"
     fi
 fi
 
-echo "==> Configuring USB autosuspend exception for 0x0bda:0x${RTL_PID}..."
-sed -i "s/0xb009/0x${RTL_PID}/g" "${BUILD_DIR}/drivers/bluetooth/btusb.c"
+printf '%b\n' "${C_GREEN}==> Configuring USB autosuspend exception for 0x0bda:0x${RTL_PID} (via ${PID_SOURCE})...${C_RESET}"
+BTUSB_SRC="${BUILD_DIR}/drivers/bluetooth/btusb.c"
+[[ -f "${BUILD_DIR}/drivers/bluetooth/btusb_main.c" ]] && BTUSB_SRC="${BUILD_DIR}/drivers/bluetooth/btusb_main.c"
+sed -i "s/0xb009/0x${RTL_PID}/g" "${BTUSB_SRC}"
 
 echo "==> Compiling patched Realtek Bluetooth modules for ${KREL}..."
 make -C "/usr/lib/modules/${KREL}/build" M="${BUILD_DIR}/drivers/bluetooth" btusb.ko btrtl.ko btmtk.ko btintel.ko btbcm.ko -j"$(nproc)"
