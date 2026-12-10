@@ -1,17 +1,18 @@
 Before running ./install.sh, install your kernel headers and build tools:
 
 Arch Linux:
-  sudo pacman -S --needed base-devel linux-headers
+  sudo pacman -S --needed base-devel linux-headers git
 
 Omarchy:
-  sudo pacman -S --needed base-devel linux-omarchy-headers
+  sudo pacman -S --needed base-devel linux-omarchy-headers git
 
 Ubuntu / Debian:
-  sudo apt update && sudo apt install -y build-essential linux-headers-$(uname -r)
+  sudo apt update && sudo apt install -y build-essential linux-headers-$(uname -r) git
 
 Fedora:
-  sudo dnf install -y kernel-devel-$(uname -r) gcc make
+  sudo dnf install -y "kernel-devel-$(uname -r)" gcc make git
 
-
-NOTE: Tested only on Omarchy.
-Note: On Ubuntu/Debian with Secure Boot enabled, disable Secure Boot or sign the modules. (UN-tested outside Omarchy)
+Notes:
+- Tested on Omarchy (7.2.15, 7.3.6) and Fedora (7.2.11). Ubuntu/Debian and stock Arch are untested.
+- git is optional on 7.2.15, but needed on other kernels to fetch matching drivers/bluetooth source.
+- If Secure Boot is enabled (any distro), disable it or sign the modules so updates/*.ko can load.
