@@ -1,5 +1,7 @@
 # Realtek RTL8723DE (`10ec:d723` / `0bda:b009`) Warm-Reboot Hang & Coexistence Analysis
 
+> **Upstream Status:** `[PATCH bluetooth-next v6]` is currently under review on `linux-bluetooth`. This repository still hosts the tested `V3` local patch and will sync to `v6` once merged upstream.
+
 > [!NOTE]
 > **Web Documentation**  
 > [Interactive Analysis & Benchmarks](https://sudo-wearthering.github.io/linux-rtl8723de-driver-patch/index.html) · [Step-by-Step Manual Patch Guide](https://sudo-wearthering.github.io/linux-rtl8723de-driver-patch/apply_yourself_guide.html)
