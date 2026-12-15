@@ -7,7 +7,7 @@ Omarchy:
   sudo pacman -S --needed base-devel linux-omarchy-headers git
 
 Ubuntu / Debian:
-  sudo apt update && sudo apt install -y build-essential linux-headers-$(uname -r) git
+  sudo apt update && sudo apt install -y build-essential linux-headers-$(uname -r) git patch unzip kmod
 
 Fedora:
   sudo dnf install -y "kernel-devel-$(uname -r)" gcc make git
