@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+export PATH="${PATH}:/sbin:/usr/sbin"
 set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE}")" && pwd)"
@@ -232,6 +233,9 @@ printf '%b\n' "${C_GREEN}==> Configuring USB autosuspend exception for 0x0bda:0x
 BTUSB_SRC="${BUILD_DIR}/drivers/bluetooth/btusb.c"
 [[ -f "${BUILD_DIR}/drivers/bluetooth/btusb_main.c" ]] && BTUSB_SRC="${BUILD_DIR}/drivers/bluetooth/btusb_main.c"
 sed -i "s/0xb009/0x${RTL_PID}/g" "${BTUSB_SRC}"
+if ! grep -rq "hci_set_quirk" "/lib/modules/${KREL}/build/include/net/bluetooth/" 2>/dev/null; then
+    sed -i "s/hci_set_quirk(hdev, \(HCI_QUIRK_[A-Z0-9_]*\))/set_bit(\1, \&hdev->quirks)/g" "${BTUSB_SRC}"
+fi
 
 echo "==> Compiling patched Realtek Bluetooth modules for ${KREL}..."
 make -C "/lib/modules/${KREL}/build" M="${BUILD_DIR}/drivers/bluetooth" btusb.ko btrtl.ko btmtk.ko btintel.ko btbcm.ko -j"$(nproc)"
