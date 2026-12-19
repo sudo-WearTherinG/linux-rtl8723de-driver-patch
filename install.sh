@@ -24,7 +24,7 @@ show_usage() {
         "Available modes:" \
         "  --install     Detect Realtek USB ID, compile, and install patched kernel modules" \
         "  --dry-run     Detect Realtek USB ID and test compilation without installing" \
-        "  --uninstall   Remove patched modules from /usr/lib/modules/<kver>/updates and restore stock drivers" \
+        "  --uninstall   Remove patched modules from /lib/modules/<kver>/updates and restore stock drivers" \
         "  --verify      Check if the patched btusb module is installed, loaded, and list updates/" \
         "  --help        Show this help message" \
         "" \
@@ -71,28 +71,35 @@ done
 
 [[ -n "${MODE}" ]] || { show_usage; exit 0; }
 
-UPDATES_DIR="/usr/lib/modules/${KREL}/updates"
+UPDATES_DIR="/lib/modules/${KREL}/updates"
 BUILD_DIR="/tmp/rtw8723de-fix-build"
-KVER="$(echo "${KREL}" | cut -d'-' -f1)"
+KVER="$(echo "${KREL}" | sed -E 's/[-+].*//; s/\.0$//')"
 
 case "${MODE}" in
     uninstall)
         echo "Removing patched modules from ${UPDATES_DIR}..."
         for mod in btusb btrtl btmtk btintel btbcm; do sudo rm -f "${UPDATES_DIR}/${mod}.ko"; done
         sudo depmod -a "${KREL}"
+if command -v update-initramfs >/dev/null 2>&1; then
+    echo "==> Updating initramfs for ${KREL}..."
+    sudo update-initramfs -u -k "${KREL}"
+elif command -v dracut >/dev/null 2>&1 && [[ ! -f /etc/arch-release ]]; then
+    echo "==> Updating initramfs via dracut for ${KREL}..."
+    sudo dracut --force --kver "${KREL}"
+fi
         echo "Done. Stock kernel modules restored for ${KREL}."
         exit 0
         ;;
     verify)
-        echo "==> Checking btusb v3 status for kernel ${KREL}..."
+        echo "==> Checking btusb v6 status for kernel ${KREL}..."
         ACTIVE_MOD="$(modinfo -k "${KREL}" -n btusb 2>/dev/null || echo 'not found')"
         if [[ -f "${UPDATES_DIR}/btusb.ko" ]]; then
             DISK_VER="$(modinfo -F srcversion "${UPDATES_DIR}/btusb.ko" 2>/dev/null || echo 'unknown')"
             LIVE_VER="$(cat /sys/module/btusb/srcversion 2>/dev/null || echo 'not loaded')"
             if [[ "${DISK_VER}" == "${LIVE_VER}" && "${KREL}" == "$(uname -r)" ]]; then
-                printf '%b\n' "${C_GREEN}[OK] v3 installed and active${C_RESET}"
+                printf '%b\n' "${C_GREEN}[OK] v6 installed and active${C_RESET}"
             else
-                printf '%b\n' "${C_YELLOW}[WARN] v3 installed on disk (full shutdown + power-on needed)${C_RESET}"
+                printf '%b\n' "${C_YELLOW}[WARN] v6 installed on disk (full shutdown + power-on needed)${C_RESET}"
             fi
             echo "Active module path  : ${ACTIVE_MOD}"
             echo "Installed srcversion: ${DISK_VER}"
@@ -116,7 +123,7 @@ if [[ "${DRY_RUN}" -eq 1 ]]; then
     echo "==> Running in --dry-run mode for ${KREL} (no files will be installed to ${UPDATES_DIR})."
 fi
 
-if [[ ! -d "/usr/lib/modules/${KREL}/build" ]]; then
+if [[ ! -d "/lib/modules/${KREL}/build" ]]; then
     echo "Error: Kernel headers for ${KREL} not found."
     echo "See REQUIREMENTS.txt for the install command for your distro."
     exit 1
@@ -137,15 +144,16 @@ elif command -v git >/dev/null 2>&1 && [[ -f "${PATCH_FILE}" ]]; then
        git -C "${BUILD_DIR}" sparse-checkout set --no-cone /drivers/bluetooth/ && \
        git -C "${BUILD_DIR}" checkout && \
        [[ -f "${BUILD_DIR}/drivers/bluetooth/btusb_main.c" || -f "${BUILD_DIR}/drivers/bluetooth/btusb.c" ]]; then
-        APPLY_PATCH="${PATCH_FILE}"
-        PATCH_TARGET="drivers/bluetooth/btusb.c"
+        APPLY_PATCH="${BUILD_DIR}/adapted.patch"
         if [[ -f "${BUILD_DIR}/drivers/bluetooth/btusb_main.c" ]]; then
-            APPLY_PATCH="${BUILD_DIR}/adapted.patch"
-            PATCH_TARGET="drivers/bluetooth/btusb_main.c (rewritten from btusb.c)"
+            PATCH_TARGET="drivers/bluetooth/btusb_main.c"
             sed 's|drivers/bluetooth/btusb\.c|drivers/bluetooth/btusb_main.c|g' "${PATCH_FILE}" > "${APPLY_PATCH}"
+        else
+            PATCH_TARGET="drivers/bluetooth/btusb.c (adapted from btusb_main.c)"
+            sed 's|drivers/bluetooth/btusb_main\.c|drivers/bluetooth/btusb.c|g' "${PATCH_FILE}" > "${APPLY_PATCH}"
         fi
         printf '%b\n' "${C_GREEN}==> Applying rtw8723de-btusb-shutdown.patch to Linux v${KVER} (${PATCH_TARGET})...${C_RESET}"
-        if ! git -C "${BUILD_DIR}" apply -p2 "${APPLY_PATCH}"; then
+        if ! patch -d "${BUILD_DIR}" -p1 --fuzz=3 --batch -i "${APPLY_PATCH}" >/dev/null 2>&1; then
             echo "Warning: Patch did not apply cleanly to v${KVER}; falling back to bundled source..."
             USE_BUNDLED=1
         fi
@@ -226,7 +234,7 @@ BTUSB_SRC="${BUILD_DIR}/drivers/bluetooth/btusb.c"
 sed -i "s/0xb009/0x${RTL_PID}/g" "${BTUSB_SRC}"
 
 echo "==> Compiling patched Realtek Bluetooth modules for ${KREL}..."
-make -C "/usr/lib/modules/${KREL}/build" M="${BUILD_DIR}/drivers/bluetooth" btusb.ko btrtl.ko btmtk.ko btintel.ko btbcm.ko -j"$(nproc)"
+make -C "/lib/modules/${KREL}/build" M="${BUILD_DIR}/drivers/bluetooth" btusb.ko btrtl.ko btmtk.ko btintel.ko btbcm.ko -j"$(nproc)"
 
 if [[ "${DRY_RUN}" -eq 1 ]]; then
     echo "==> [DRY RUN] Compilation succeeded! Skipping installation to ${UPDATES_DIR}."
@@ -241,6 +249,13 @@ echo "==> Installing patched modules to ${UPDATES_DIR}..."
 sudo mkdir -p "${UPDATES_DIR}"
 sudo cp "${BUILD_DIR}/drivers/bluetooth/"{btusb,btrtl,btmtk,btintel,btbcm}.ko "${UPDATES_DIR}/"
 sudo depmod -a "${KREL}"
+if command -v update-initramfs >/dev/null 2>&1; then
+    echo "==> Updating initramfs for ${KREL}..."
+    sudo update-initramfs -u -k "${KREL}"
+elif command -v dracut >/dev/null 2>&1 && [[ ! -f /etc/arch-release ]]; then
+    echo "==> Updating initramfs via dracut for ${KREL}..."
+    sudo dracut --force --kver "${KREL}"
+fi
 
 rm -rf "${BUILD_DIR}"
 echo ""

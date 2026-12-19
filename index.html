@@ -384,7 +384,7 @@
 
     <div class="meta">
         <span>Hardware ID: <code>10ec:d723</code> / <code>0bda:b009</code></span>
-        <span>Kernel: <code>7.2.15-4-omarchy</code></span>
+        <span>Kernel: <code>7.3.6-17-omarchy</code> / <code>7.2.15</code></span>
         <span>Platform: HP 15-da0xxx</span>
     </div>
 </header>
@@ -450,7 +450,7 @@
     <ul>
         <li>Hardware: HP Laptop (15-da0xxx)</li>
         <li>Distribution: Arch-based Omarchy Linux</li>
-        <li>Kernel: <code>7.2.15-4-omarchy</code></li>
+        <li>Kernel: <code>7.3.6-17-omarchy</code> / <code>7.2.15</code></li>
         <li>Wi-Fi firmware: <code>48.0.0</code> (H2C version 0)</li>
         <li>Bluetooth firmware: <code>rtl8723d_fw.bin</code></li>
         <li>Bluetooth firmware identifier: <code>0x828a96f1</code></li>
@@ -755,92 +755,119 @@ rtw88_8723de 0000:02:00.0: probe with driver rtw88_8723de failed with error -16<
 <!-- SECTION 5 -->
 
 <section id="patch">
-<h2>5. Final Verified Kernel Patch (v7.2.15)</h2>
+<h2>5. Final Verified Kernel Patch (V6 — btusb_main.c / btusb.c)</h2>
 
 <p>
-    The following patch modifies the USB Bluetooth driver and
-    PCIe Wi-Fi shutdown paths to ensure both devices perform
-    appropriate cleanup before the system restarts.
+    The following patch modifies the USB Bluetooth driver (<code>btusb_main.c</code> on Linux 7.3+, automatically adapted to <code>btusb.c</code> on 7.2 and older by <code>install.sh</code>) to keep <code>0x0bda:0xb009</code> out of runtime autosuspend, reload firmware on open, and cleanly reset and quiesce the controller on reboot.
 </p>
 
-<h3>Kernel Patch (drivers/bluetooth/btusb.c)</h3>
+<h3>Kernel Patch (drivers/bluetooth/btusb_main.c)</h3>
 
 <div class="panel patch">
-<pre><code>diff --git a/drivers/bluetooth/btusb.c b/drivers/bluetooth/btusb.c
-index bf9a93d..8dd07fe 100644
---- a/drivers/bluetooth/btusb.c
-+++ b/drivers/bluetooth/btusb.c
-@@ -990,6 +990,7 @@ struct qca_dump_info {
- #define BTUSB_HW_SSR_ACTIVE       17
- #define BTUSB_WAKEUP_BROKEN       18
- #define BTUSB_RESET               19
-+#define BTUSB_NEEDS_SHUTDOWN_RESET 20
-
-@@ -2047,6 +2048,7 @@ static int btusb_open(struct hci_dev *hdev)
-     }
-
-     data->intf->needs_remote_wakeup = 1;
-+    set_bit(BTUSB_NEEDS_SHUTDOWN_RESET, &data->flags);
-
-     if (test_and_set_bit(BTUSB_INTR_RUNNING, &data->flags))
-         goto done;
-
-@@ -4435,8 +4437,13 @@ static int btusb_probe(struct usb_interface *intf,
-         hdev-&gt;reset = btusb_rtl_reset;
-         hdev-&gt;hw_error = btusb_rtl_hw_error;
+<pre><code>diff --git i/drivers/bluetooth/btusb_main.c w/drivers/bluetooth/btusb_main.c
+index c18844e..8c8b0cc 100644
+--- i/drivers/bluetooth/btusb_main.c
++++ w/drivers/bluetooth/btusb_main.c
+@@ -1018,6 +1018,7 @@ struct btqca_data {
+ #define BTUSB_HW_SSR_ACTIVE	17
+ #define BTUSB_WAKEUP_BROKEN	18
+ #define BTUSB_RESET		19
++#define BTUSB_NEEDS_SHUTDOWN_RESET	20
  
--        /* Realtek devices need to set remote wakeup on auto-suspend */
--        set_bit(BTUSB_WAKEUP_AUTOSUSPEND, &amp;data-&gt;flags);
-+        if (le16_to_cpu(data-&gt;udev-&gt;descriptor.idVendor) == 0x0bda &amp;&amp;
-+            le16_to_cpu(data-&gt;udev-&gt;descriptor.idProduct) == 0xb009) {
-+            usb_disable_autosuspend(data->udev);
-+            hci_set_quirk(hdev, HCI_QUIRK_NON_PERSISTENT_SETUP);
-+        } else {
-+            /* Realtek devices need to set remote wakeup on auto-suspend */
-+            set_bit(BTUSB_WAKEUP_AUTOSUSPEND, &amp;data-&gt;flags);
-+        }
-         set_bit(BTUSB_USE_ALT3_FOR_WBS, &amp;data-&gt;flags);
-     }
+ #define BTUSB_PROTO_LEGACY	0x00
+ #define BTUSB_PROTO_H4		0x01
+@@ -2157,6 +2158,7 @@ static int btusb_open(struct hci_dev *hdev)
+ 	}
  
-@@ -4805,10 +4807,38 @@ static void btusb_coredump(struct device *dev)
+ 	data-&gt;intf-&gt;needs_remote_wakeup = 1;
++	set_bit(BTUSB_NEEDS_SHUTDOWN_RESET, &amp;data-&gt;flags);
+ 
+ 	if (data-&gt;proto == BTUSB_PROTO_LEGACY) {
+ 		if (test_and_set_bit(BTUSB_INTR_RUNNING, &amp;data-&gt;flags))
+@@ -4740,8 +4742,14 @@ static int btusb_probe(struct usb_interface *intf,
+ 		hdev-&gt;reset = btusb_rtl_reset;
+ 		hdev-&gt;hw_error = btusb_rtl_hw_error;
+ 
+-		/* Realtek devices need to set remote wakeup on auto-suspend */
+-		set_bit(BTUSB_WAKEUP_AUTOSUSPEND, &amp;data-&gt;flags);
++		if (le16_to_cpu(data-&gt;udev-&gt;descriptor.idVendor) == 0x0bda &amp;&amp;
++		    le16_to_cpu(data-&gt;udev-&gt;descriptor.idProduct) == 0xb009) {
++			usb_disable_autosuspend(data-&gt;udev);
++			hci_set_quirk(hdev, HCI_QUIRK_NON_PERSISTENT_SETUP);
++		} else {
++			/* Realtek devices need to set remote wakeup on auto-suspend */
++			set_bit(BTUSB_WAKEUP_AUTOSUSPEND, &amp;data-&gt;flags);
++		}
+ 		set_bit(BTUSB_USE_ALT3_FOR_WBS, &amp;data-&gt;flags);
+ 	}
+ 
+@@ -4829,7 +4837,9 @@ static int btusb_probe(struct usb_interface *intf,
+ 			data-&gt;diag = NULL;
+ 	}
+ 
+-	if (enable_autosuspend)
++	if (enable_autosuspend &amp;&amp;
++	    !(le16_to_cpu(data-&gt;udev-&gt;descriptor.idVendor) == 0x0bda &amp;&amp;
++	      le16_to_cpu(data-&gt;udev-&gt;descriptor.idProduct) == 0xb009))
+ 		usb_enable_autosuspend(data-&gt;udev);
+ 
+ 	if (data-&gt;proto == BTUSB_PROTO_LEGACY)
+@@ -5110,10 +5120,55 @@ static void btusb_coredump(struct device *dev)
  }
  #endif
-
+ 
 +static void btusb_shutdown(struct usb_interface *intf)
 +{
-+    struct btusb_data *data = usb_get_intfdata(intf);
-+    struct hci_dev *hdev;
-+    int err = -1;
++	struct btusb_data *data = usb_get_intfdata(intf);
++	struct hci_dev *hdev;
++	int err = -1;
 +
-+    if (!data || intf != data->intf)
-+        return;
++	if (!data || intf != data-&gt;intf)
++		return;
 +
-+    hdev = data->hdev;
-+    data->intf->needs_remote_wakeup = 0;
-+    data->udev->do_remote_wakeup = 0;
++	if (le16_to_cpu(data-&gt;udev-&gt;descriptor.idVendor) != 0x0bda ||
++	    le16_to_cpu(data-&gt;udev-&gt;descriptor.idProduct) != 0xb009)
++		return;
 +
-+    if (test_and_clear_bit(BTUSB_NEEDS_SHUTDOWN_RESET, &data->flags) &&
-+        hdev->shutdown) {
-+        err = usb_autopm_get_interface(data->intf);
-+        if (!err)
-+            hdev->shutdown(hdev);
-+    }
++	hdev = data-&gt;hdev;
++	data-&gt;intf-&gt;needs_remote_wakeup = 0;
 +
-+    btusb_stop_traffic(data);
-+    usb_kill_anchored_urbs(&data->tx_anchor);
++	if (test_and_clear_bit(BTUSB_NEEDS_SHUTDOWN_RESET, &amp;data-&gt;flags) &amp;&amp;
++	    hdev-&gt;shutdown) {
++		bool user_chan;
 +
-+    if (!err)
-+        usb_autopm_put_interface(data->intf);
++		hci_req_sync_lock(hdev);
++		user_chan = hci_dev_test_and_clear_flag(hdev, HCI_USER_CHANNEL);
++		err = usb_autopm_get_interface(data-&gt;intf);
++		if (!err)
++			hdev-&gt;shutdown(hdev);
++		if (user_chan)
++			hci_dev_set_flag(hdev, HCI_USER_CHANNEL);
++		hci_req_sync_unlock(hdev);
++	}
++
++	cancel_work_sync(&amp;data-&gt;work);
++	cancel_work_sync(&amp;data-&gt;waker);
++	clear_bit(BTUSB_ISOC_RUNNING, &amp;data-&gt;flags);
++	clear_bit(BTUSB_BULK_RUNNING, &amp;data-&gt;flags);
++	clear_bit(BTUSB_INTR_RUNNING, &amp;data-&gt;flags);
++	clear_bit(BTUSB_DIAG_RUNNING, &amp;data-&gt;flags);
++	btusb_stop_traffic(data);
++	usb_kill_anchored_urbs(&amp;data-&gt;tx_anchor);
++	cancel_delayed_work_sync(&amp;data-&gt;rx_work);
++
++	if (!err)
++		usb_autopm_put_interface(data-&gt;intf);
 +}
 +
  static struct usb_driver btusb_driver = {
-     .name       = "btusb",
-     .probe      = btusb_probe,
-     .disconnect = btusb_disconnect,
-+    .shutdown   = btusb_shutdown,
-     .suspend    = pm_ptr(btusb_suspend),
-     .resume     = pm_ptr(btusb_resume),
-     .id_table   = btusb_table,</code></pre>
+ 	.name		= &quot;btusb&quot;,
+ 	.probe		= btusb_probe,
+ 	.disconnect	= btusb_disconnect,
++	.shutdown	= btusb_shutdown,
+ 	.suspend	= pm_ptr(btusb_suspend),
+ 	.resume		= pm_ptr(btusb_resume),
+ 	.id_table	= btusb_table,</code></pre>
 </div>
 
 </section>
@@ -895,15 +922,9 @@ index bf9a93d..8dd07fe 100644
 <!-- SECTION 7 -->
 
 <section id="installation">
-<div style="border-left: 4px solid #d97706; background: rgba(217, 119, 6, 0.08); padding: 12px 16px; margin: 16px 0; border-radius: 6px;">
-  <strong>Known Hardware Limitation (Warm Reboot + Rapid Radio Toggles):</strong>
-  <p style="margin: 8px 0;">On a <strong>warm-booted session</strong> (after clicking <strong>Restart</strong>), turning <strong>Bluetooth OFF</strong> (or toggling Bluetooth <code>OFF -&gt; ON</code>) and <strong>then</strong> rapidly toggling <strong>Wi-Fi <code>OFF -&gt; ON</code></strong> before nearby Wi-Fi networks finish scanning can lock up the shared RTL8723DE power chip (<code>failed to poll offset=0x5</code>) and drop both radios until your next reboot.</p>
-  <ul style="margin: 6px 0 8px 20px;">
-    <li>On a warm-booted session, avoid toggling Bluetooth if you also plan to toggle Wi-Fi <code>OFF -&gt; ON</code>.</li>
-    <li>Always wait a few seconds for nearby Wi-Fi networks (SSIDs) to appear before toggling Wi-Fi OFF again.</li>
-    <li>After a <strong>full shutdown (cold boot)</strong>, 3.3V standby power is completely cleared and all Wi-Fi and Bluetooth toggles (both slow and fast) work normally.</li>
-  </ul>
-  <p style="margin: 0;"><em>Even with this avoidable compound sequence, having both Wi-Fi and Bluetooth reliably initialize after every warm reboot is far better than losing both devices completely.</em></p>
+<div style="border-left: 4px solid #16a34a; background: rgba(22, 163, 74, 0.08); padding: 12px 16px; margin: 16px 0; border-radius: 6px;">
+  <strong>Resolved in V6 (btusb_probe() Autosuspend Fix):</strong>
+  <p style="margin: 8px 0 0 0;">Skipping <code>usb_enable_autosuspend(data-&gt;udev)</code> at the end of <code>btusb_probe()</code> for <code>0x0bda:0xb009</code> ensures probe does not undo <code>usb_disable_autosuspend()</code>, resolving the warm-reboot compound radio toggle lockup alongside consecutive warm reboots and S3/<code>s2idle</code> suspend/resume.</p>
 </div>
 
 <h2>7. Installation & Rollback</h2>
@@ -957,7 +978,7 @@ index bf9a93d..8dd07fe 100644
         <strong>RTL8723DE Warm-Reboot & Coexistence Investigation</strong>
     </p>
     <p>
-        Kernel target: 7.2.15-4-omarchy
+        Kernel targets: Linux 6.x / 7.x (Omarchy/Arch, Fedora, Debian/Ubuntu)
     </p>
     <p>
         Document based on hardware testing, kernel log analysis,

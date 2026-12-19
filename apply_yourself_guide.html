@@ -332,14 +332,14 @@ The patch modifies a single kernel source file:
 </thead>
 <tbody>
 <tr>
-<td><code>drivers/bluetooth/btusb.c</code></td>
+<td><code>drivers/bluetooth/btusb_main.c (or btusb.c on <= 7.2)</code></td>
 <td>Bluetooth USB shutdown handling</td>
 </tr>
 </tbody>
 </table>
 
 <p>
-There are four modifications in <code>drivers/bluetooth/btusb.c</code> (stock <code>rtw88</code> requires no changes). Each modification below
+There are four modifications in <code>drivers/bluetooth/btusb_main.c (or btusb.c on <= 7.2)</code> (stock <code>rtw88</code> requires no changes). Each modification below
 shows the original code and its replacement.
 </p>
 
@@ -416,7 +416,7 @@ git sparse-checkout set drivers/bluetooth</code></pre>
 
 <div class="file">
 <strong>File:</strong>
-<code>drivers/bluetooth/btusb.c</code>
+<code>drivers/bluetooth/btusb_main.c (or btusb.c on <= 7.2)</code>
 <br>
 <strong>Location:</strong>
 Near the Bluetooth driver flag definitions.<br>
@@ -454,7 +454,7 @@ current boot session.
 
 <div class="file">
 <strong>File:</strong>
-<code>drivers/bluetooth/btusb.c</code>
+<code>drivers/bluetooth/btusb_main.c (or btusb.c on <= 7.2)</code>
 <br>
 <strong>Location:</strong>
 Inside <code>static int btusb_open(struct hci_dev *hdev)</code>,
@@ -496,7 +496,7 @@ should undergo the Bluetooth shutdown reset sequence.
 
 <div class="file">
 <strong>File:</strong>
-<code>drivers/bluetooth/btusb.c</code>
+<code>drivers/bluetooth/btusb_main.c (or btusb.c on <= 7.2)</code>
 <br>
 <strong>Location:</strong>
 Inside <code>btusb_probe()</code> under the <code>BTUSB_REALTEK</code> block.<br>
@@ -520,13 +520,20 @@ while PCIe Wi-Fi remains active.
 <span class="new-label">REPLACE WITH THIS CODE</span>
 <pre><code>		if (le16_to_cpu(data-&gt;udev-&gt;descriptor.idVendor) == 0x0bda &amp;&amp;
 		    le16_to_cpu(data-&gt;udev-&gt;descriptor.idProduct) == 0xb009) {
-			usb_disable_autosuspend(data->udev);
+			usb_disable_autosuspend(data-&gt;udev);
 			hci_set_quirk(hdev, HCI_QUIRK_NON_PERSISTENT_SETUP);
 		} else {
 			/* Realtek devices need to set remote wakeup on auto-suspend */
 			set_bit(BTUSB_WAKEUP_AUTOSUSPEND, &amp;data-&gt;flags);
 		}
 		set_bit(BTUSB_USE_ALT3_FOR_WBS, &amp;data-&gt;flags);</code></pre>
+
+<p><strong>Also at the end of <code>btusb_probe()</code></strong>, guard <code>usb_enable_autosuspend()</code> so probe does not undo <code>usb_disable_autosuspend()</code>:</p>
+
+<pre><code>	if (enable_autosuspend &amp;&amp;
+	    !(le16_to_cpu(data-&gt;udev-&gt;descriptor.idVendor) == 0x0bda &amp;&amp;
+	      le16_to_cpu(data-&gt;udev-&gt;descriptor.idProduct) == 0xb009))
+		usb_enable_autosuspend(data-&gt;udev);</code></pre>
 </div>
 
 <p>
@@ -549,7 +556,7 @@ This check grants your specific USB adapter an autosuspend exception. If the IDs
 
 <div class="file">
 <strong>File:</strong>
-<code>drivers/bluetooth/btusb.c</code>
+<code>drivers/bluetooth/btusb_main.c (or btusb.c on <= 7.2)</code>
 <br>
 <strong>Location:</strong>
 Immediately before the declaration of
@@ -585,19 +592,36 @@ Add the following complete function immediately before the
     if (!data || intf != data-&gt;intf)
         return;
 
+    if (le16_to_cpu(data-&gt;udev-&gt;descriptor.idVendor) != 0x0bda ||
+        le16_to_cpu(data-&gt;udev-&gt;descriptor.idProduct) != 0xb009)
+        return;
+
     hdev = data-&gt;hdev;
     data-&gt;intf-&gt;needs_remote_wakeup = 0;
-    data-&gt;udev-&gt;do_remote_wakeup = 0;
 
     if (test_and_clear_bit(BTUSB_NEEDS_SHUTDOWN_RESET, &amp;data-&gt;flags) &amp;&amp;
         hdev-&gt;shutdown) {
+        bool user_chan;
+
+        hci_req_sync_lock(hdev);
+        user_chan = hci_dev_test_and_clear_flag(hdev, HCI_USER_CHANNEL);
         err = usb_autopm_get_interface(data-&gt;intf);
         if (!err)
             hdev-&gt;shutdown(hdev);
+        if (user_chan)
+            hci_dev_set_flag(hdev, HCI_USER_CHANNEL);
+        hci_req_sync_unlock(hdev);
     }
 
+    cancel_work_sync(&amp;data-&gt;work);
+    cancel_work_sync(&amp;data-&gt;waker);
+    clear_bit(BTUSB_ISOC_RUNNING, &amp;data-&gt;flags);
+    clear_bit(BTUSB_BULK_RUNNING, &amp;data-&gt;flags);
+    clear_bit(BTUSB_INTR_RUNNING, &amp;data-&gt;flags);
+    clear_bit(BTUSB_DIAG_RUNNING, &amp;data-&gt;flags);
     btusb_stop_traffic(data);
     usb_kill_anchored_urbs(&amp;data-&gt;tx_anchor);
+    cancel_delayed_work_sync(&amp;data-&gt;rx_work);
 
     if (!err)
         usb_autopm_put_interface(data-&gt;intf);
@@ -632,22 +656,22 @@ contain the new definitions and functions.
 <h3>Bluetooth flag</h3>
 
 <pre><code>grep -n "BTUSB_NEEDS_SHUTDOWN_RESET" \
-    drivers/bluetooth/btusb.c</code></pre>
+    drivers/bluetooth/btusb_main.c (or btusb.c on <= 7.2)</code></pre>
 
 <h3>RTL8723DE autosuspend &amp; non-persistent setup quirks</h3>
 
 <pre><code>grep -n -C 3 "HCI_QUIRK_NON_PERSISTENT_SETUP" \
-    drivers/bluetooth/btusb.c</code></pre>
+    drivers/bluetooth/btusb_main.c (or btusb.c on <= 7.2)</code></pre>
 
 <h3>Bluetooth shutdown handler</h3>
 
 <pre><code>grep -n -A 30 "static void btusb_shutdown" \
-    drivers/bluetooth/btusb.c</code></pre>
+    drivers/bluetooth/btusb_main.c (or btusb.c on <= 7.2)</code></pre>
 
 <h3>Bluetooth driver registration</h3>
 
 <pre><code>grep -n -A 12 "static struct usb_driver btusb_driver" \
-    drivers/bluetooth/btusb.c</code></pre>
+    drivers/bluetooth/btusb_main.c (or btusb.c on <= 7.2)</code></pre>
 
 <div class="instruction warning">
 <strong>Source compatibility:</strong>

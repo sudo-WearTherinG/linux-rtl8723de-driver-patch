@@ -1,21 +1,19 @@
 Before running ./install.sh, install your kernel headers and build tools:
 
 Arch Linux:
-sudo pacman -S --needed base-devel linux-headers git patch unzip
+  sudo pacman -S --needed base-devel linux-headers git patch unzip
 
 Omarchy:
-sudo pacman -S --needed base-devel linux-omarchy-headers git patch unzip
+  sudo pacman -S --needed base-devel linux-omarchy-headers git patch unzip
 
 Ubuntu / Debian:
-sudo apt update && sudo apt install -y build-essential linux-headers-$(uname -r) git patch unzip kmod
+  sudo apt update && sudo apt install -y build-essential linux-headers-$(uname -r) git patch unzip kmod
 
 Fedora:
-sudo dnf install -y "kernel-devel-$(uname -r)" gcc make git patch unzip
-
+  sudo dnf install -y "kernel-devel-$(uname -r)" gcc make git patch unzip
 
 Notes:
-• Tested on Omarchy (7.2.15, 7.3.6) and Fedora (7.2.11). Ubuntu/Debian and stock Arch are untested.
-• git is optional on 7.3.6 (covered by bundled src.zip), but needed on other kernels to fetch matching drivers/bluetooth source.
-• On Debian/Ubuntu, install.sh automatically runs update-initramfs -u so the updated btusb.ko loads during early boot.
-
-• If Secure Boot is enabled (any distro), disable it or sign the modules so updates/*.ko can load.
+- Tested on Omarchy (7.2.15, 7.3.6) and Fedora (7.2.11). Ubuntu/Debian and stock Arch are untested.
+- git is optional on 7.3.6 (covered by bundled src.zip), but needed on other kernels to fetch matching drivers/bluetooth source.
+- On Debian/Ubuntu, install.sh automatically runs update-initramfs -u so the updated btusb.ko loads during early boot.
+- If Secure Boot is enabled (any distro), disable it or sign the modules so updates/*.ko can load.

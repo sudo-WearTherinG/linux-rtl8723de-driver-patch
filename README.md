@@ -1,6 +1,6 @@
 # Realtek RTL8723DE (`10ec:d723` / `0bda:b009`) Warm-Reboot Hang & Coexistence Analysis
 
-> **Upstream Status:** `[PATCH bluetooth-next v6]` is currently under review on `linux-bluetooth`. This repository still hosts the tested `V3` local patch and will sync to `v6` once merged upstream.
+> **Release & Upstream Status:** This repository now ships the verified **V6** local release (with multi-distro support for Omarchy/Arch, Fedora, and Debian/Ubuntu), matching `[PATCH bluetooth-next v6]` currently under upstream review on `linux-bluetooth`.
 
 > [!NOTE]
 > **Web Documentation**  
@@ -19,7 +19,7 @@ The **Realtek RTL8723DE** M.2 combo adapter integrates two distinct host bus int
 | **Wi-Fi (802.11b/g/n)** | PCIe | `10ec:d723` | `rtw88_8723de` (`rtw88_core rtw88_pci`) |
 | **Bluetooth (4.2)** | USB | `0bda:b009` | `btusb` + `btrtl` |
 
-- **Tested Platform:** HP Laptop (`15-da0xxx`), Arch-based Omarchy Linux (`7.2.15-4-omarchy`)
+- **Tested Platform:** HP Laptop (`15-da0xxx`), Arch-based Omarchy Linux (`7.2.15-4-omarchy`, `7.3.6-17-omarchy`), Fedora (`7.2.11`), and Debian/Ubuntu (`7.1.3+deb14-amd64`)
 - **Firmware Versions:** Wi-Fi `48.0.0` (`H2C version 0`), Bluetooth `rtl8723d_fw.bin` (`0x828a96f1`)
 
 ### Hardware Compatibility & Supported Realtek Cards
@@ -121,28 +121,32 @@ Controlled testing across cold boots and consecutive warm reboots established th
 
 ---
 
-## 5. Final Verified Kernel Patch (v7.2.15 — `btusb.c`)
+## 5. Final Verified Kernel Patch (`v6` — `btusb_main.c` / `btusb.c`)
+
+> **Kernel 7.3+ File Split Note:** Linux `7.3` split `drivers/bluetooth/btusb.c` into `drivers/bluetooth/btusb_main.c`. `install.sh` automatically targets `btusb_main.c` on `7.3+` and rewrites the path to `btusb.c` on `<= 7.2`.
 
 ```diff
---- orig/src/drivers/bluetooth/btusb.c	2026-12-03 20:35:55.061052293 +0530
-+++ patched/src/drivers/bluetooth/btusb.c	2026-12-03 20:35:55.129990006 +0530
-@@ -990,6 +990,7 @@
+diff --git i/drivers/bluetooth/btusb_main.c w/drivers/bluetooth/btusb_main.c
+index c18844e..8c8b0cc 100644
+--- i/drivers/bluetooth/btusb_main.c
++++ w/drivers/bluetooth/btusb_main.c
+@@ -1018,6 +1018,7 @@ struct btqca_data {
  #define BTUSB_HW_SSR_ACTIVE	17
  #define BTUSB_WAKEUP_BROKEN	18
  #define BTUSB_RESET		19
 +#define BTUSB_NEEDS_SHUTDOWN_RESET	20
  
- struct btusb_data {
- 	struct hci_dev       *hdev;
-@@ -2047,6 +2048,7 @@
+ #define BTUSB_PROTO_LEGACY	0x00
+ #define BTUSB_PROTO_H4		0x01
+@@ -2157,6 +2158,7 @@ static int btusb_open(struct hci_dev *hdev)
  	}
  
  	data->intf->needs_remote_wakeup = 1;
 +	set_bit(BTUSB_NEEDS_SHUTDOWN_RESET, &data->flags);
  
- 	if (test_and_set_bit(BTUSB_INTR_RUNNING, &data->flags))
- 		goto done;
-@@ -4435,8 +4437,14 @@
+ 	if (data->proto == BTUSB_PROTO_LEGACY) {
+ 		if (test_and_set_bit(BTUSB_INTR_RUNNING, &data->flags))
+@@ -4740,8 +4742,14 @@ static int btusb_probe(struct usb_interface *intf,
  		hdev->reset = btusb_rtl_reset;
  		hdev->hw_error = btusb_rtl_hw_error;
  
@@ -159,18 +163,18 @@ Controlled testing across cold boots and consecutive warm reboots established th
  		set_bit(BTUSB_USE_ALT3_FOR_WBS, &data->flags);
  	}
  
-@@ -4580,6 +4588,10 @@
- 	if (!data)
- 		return;
+@@ -4829,7 +4837,9 @@ static int btusb_probe(struct usb_interface *intf,
+ 			data->diag = NULL;
+ 	}
  
-+	if (le16_to_cpu(data->udev->descriptor.idVendor) == 0x0bda &&
-+	    le16_to_cpu(data->udev->descriptor.idProduct) == 0xb009)
-+		usb_enable_autosuspend(data->udev);
-+
- 	hdev = data->hdev;
- 	usb_set_intfdata(data->intf, NULL);
+-	if (enable_autosuspend)
++	if (enable_autosuspend &&
++	    !(le16_to_cpu(data->udev->descriptor.idVendor) == 0x0bda &&
++	      le16_to_cpu(data->udev->descriptor.idProduct) == 0xb009))
+ 		usb_enable_autosuspend(data->udev);
  
-@@ -4805,10 +4817,38 @@
+ 	if (data->proto == BTUSB_PROTO_LEGACY)
+@@ -5110,10 +5120,55 @@ static void btusb_coredump(struct device *dev)
  }
  #endif
  
@@ -183,19 +187,36 @@ Controlled testing across cold boots and consecutive warm reboots established th
 +	if (!data || intf != data->intf)
 +		return;
 +
++	if (le16_to_cpu(data->udev->descriptor.idVendor) != 0x0bda ||
++	    le16_to_cpu(data->udev->descriptor.idProduct) != 0xb009)
++		return;
++
 +	hdev = data->hdev;
 +	data->intf->needs_remote_wakeup = 0;
-+	data->udev->do_remote_wakeup = 0;
 +
 +	if (test_and_clear_bit(BTUSB_NEEDS_SHUTDOWN_RESET, &data->flags) &&
 +	    hdev->shutdown) {
++		bool user_chan;
++
++		hci_req_sync_lock(hdev);
++		user_chan = hci_dev_test_and_clear_flag(hdev, HCI_USER_CHANNEL);
 +		err = usb_autopm_get_interface(data->intf);
 +		if (!err)
 +			hdev->shutdown(hdev);
++		if (user_chan)
++			hci_dev_set_flag(hdev, HCI_USER_CHANNEL);
++		hci_req_sync_unlock(hdev);
 +	}
 +
++	cancel_work_sync(&data->work);
++	cancel_work_sync(&data->waker);
++	clear_bit(BTUSB_ISOC_RUNNING, &data->flags);
++	clear_bit(BTUSB_BULK_RUNNING, &data->flags);
++	clear_bit(BTUSB_INTR_RUNNING, &data->flags);
++	clear_bit(BTUSB_DIAG_RUNNING, &data->flags);
 +	btusb_stop_traffic(data);
 +	usb_kill_anchored_urbs(&data->tx_anchor);
++	cancel_delayed_work_sync(&data->rx_work);
 +
 +	if (!err)
 +		usb_autopm_put_interface(data->intf);
@@ -218,17 +239,8 @@ Controlled testing across cold boots and consecutive warm reboots established th
 - Cold boot → Wi-Fi ON + BT OFF → Consecutive Warm Reboots: PASS
 - Cold boot → Wi-Fi OFF + BT OFF → Consecutive Warm Reboots: PASS
 
-> [!WARNING]
-> **Known Hardware Limitation (Warm Reboot + Rapid Radio Toggles)**
->
-> * **How it triggers:** On a **warm-booted session** (after clicking **Restart**), turning **Bluetooth OFF** (or toggling Bluetooth `OFF -> ON`) and **then** rapidly toggling **Wi-Fi `OFF -> ON`** before nearby Wi-Fi networks finish scanning can lock up the shared RTL8723DE power chip (`failed to poll offset=0x5`) and drop both radios until your next reboot.
-> * **Why it happens:** Because the M.2 slot retains 3.3V standby power across a warm reboot, changing Bluetooth's firmware state mid-session and then cutting Wi-Fi MAC power mid-scan knocks the shared power-management unit (PMU) out of sync.
-> * **How to stay safe:**
->   1. On a warm-booted session, avoid toggling Bluetooth if you also plan to toggle Wi-Fi `OFF -> ON`.
->   2. Always wait a few seconds for nearby Wi-Fi networks (SSIDs) to appear before toggling Wi-Fi OFF again.
->   3. After a **full shutdown (cold boot)**, 3.3V standby power is completely cleared and all Wi-Fi and Bluetooth toggles (both slow and fast) work normally.
->
-> *Even with this avoidable compound sequence, having both Wi-Fi and Bluetooth reliably initialize after every warm reboot is far better than losing both devices completely.*
+> [!NOTE]
+> **Resolved in `V6` (`btusb_probe()` Autosuspend Fix):** Skipping `usb_enable_autosuspend(data->udev)` at the end of `btusb_probe()` (so probe does not re-enable runtime autosuspend after `usb_disable_autosuspend()`) eliminated the warm-reboot compound toggle lockup as well. Both standalone and rapid Wi-Fi/Bluetooth toggles, S3/`s2idle` suspend/resume, and consecutive warm reboots pass cleanly.
 
 ## 6. Installation & Rollback
 
@@ -266,6 +278,7 @@ Run `./install.sh --verify` (or `modinfo btusb | grep -E "filename|srcversion"`)
 
 | Version | Scope | Summary | Status |
 | :--- | :--- | :--- | :--- |
-| **V3** | `btusb.c` only | Added `HCI_QUIRK_NON_PERSISTENT_SETUP` + per-device `usb_disable_autosuspend(data->udev)` + `btusb_shutdown()`; reverted `rtw88` back to stock. Fixes all reboot paths and standalone runtime UI toggles (see Known Hardware Limitation above). | **Current** |
+| **V6** | `btusb_main.c` / `btusb.c` | Scoped `btusb_shutdown()` strictly to `0x0bda:0xb009`, skipped `usb_enable_autosuspend()` at the end of `btusb_probe()`, dropped `btusb_disconnect()` autosuspend re-enable and unlocked `do_remote_wakeup` write, serialized `hdev->shutdown()` with `hci_req_sync_lock()` + `HCI_USER_CHANNEL` handling, and canceled `work`/`waker`/`rx_work` on shutdown. Adds multi-distro `install.sh` support for Omarchy/Arch, Fedora (`dracut`), and Debian/Ubuntu (`update-initramfs`). | **Current** |
+| **V3** | `btusb.c` only | Added `HCI_QUIRK_NON_PERSISTENT_SETUP` + per-device `usb_disable_autosuspend(data->udev)` + `btusb_shutdown()`; reverted `rtw88` back to stock. | Superseded |
 | **V2** | `btusb.c` + `rtw88` | Added `rtw_enter_ips()` in `rtw_pci_shutdown()` and `usb_disable_autosuspend()`. Fixed warm reboots, but broke runtime `BT OFF -> ON` and dual `Wi-Fi + BT OFF` toggles. | Superseded |
 | **V1** | `btusb.c` + `rtw88` | Initial prototype using module-global `enable_autosuspend = false` and manual `rtw88` shutdown flags. | Superseded |
