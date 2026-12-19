@@ -1,6 +1,6 @@
 # Realtek RTL8723DE (`10ec:d723` / `0bda:b009`) Warm-Reboot Hang & Coexistence Analysis
 
-> **Release & Upstream Status:** This repository now ships the verified **V6** local release (with multi-distro support for Omarchy/Arch, Fedora, and Debian/Ubuntu), matching `[PATCH bluetooth-next v6]` currently under upstream review on `linux-bluetooth`.
+> **Release & Upstream Status:** This repository ships the **V6** local release—hardware-verified on Omarchy/Arch (`7.3.6`) and build-verified against distro kernel headers for Fedora (`7.3.8`) and Debian (`7.3.8+deb14`)—matching `[PATCH bluetooth-next v6]` currently under upstream review on `linux-bluetooth`.
 
 > [!NOTE]
 > **Web Documentation**  
