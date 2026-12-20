@@ -98,3 +98,8 @@ drwxr-xr-x 1 root root     890 Dec 20 03:42 rtw88
 
 :: [ PATCH UN-INSTALLATION OUTPUT ] ::
 
+~/Videos ❯ ./install.sh --uninstall
+Removing patched modules from /lib/modules/7.3.10-1-omarchy/updates...
+Done. Stock kernel modules restored for 7.3.10-1-omarchy.
+
+~/Videos ❯
