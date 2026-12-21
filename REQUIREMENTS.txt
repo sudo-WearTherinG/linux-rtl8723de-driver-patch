@@ -13,7 +13,7 @@ Fedora:
   sudo dnf install -y "kernel-devel-$(uname -r)" gcc make git patch unzip
 
 Notes:
-- Hardware-verified on Omarchy (7.3.6-17-omarchy), Debian 13.8 (6.12.122+deb13-amd64), and Fedora 45 (7.3.9-300.fc45.x86_64) with Secure Boot disabled. Stock Arch and Ubuntu are untested.
+- Hardware-verified across 5 distributions: Omarchy (7.3.6–7.3.10), Debian 13.8 (6.12.122+deb13-amd64), Fedora 45 (7.3.9-300.fc45.x86_64), Linux Mint 22.3, and Zorin OS 18.2 (with Secure Boot disabled). Stock Arch is untested.
 - git is optional on 7.3.6 (covered by bundled src.zip), but needed on other kernels to fetch matching drivers/bluetooth source.
 - On Debian/Ubuntu (update-initramfs) and Fedora (dracut), install.sh automatically refreshes the initramfs so the updated btusb.ko loads during early boot.
 - If Secure Boot is enabled (any distro), disable it or sign the modules so updates/*.ko can load.

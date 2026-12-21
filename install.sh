@@ -263,6 +263,10 @@ fi
 
 rm -rf "${BUILD_DIR}"
 echo ""
-echo "Success! Perform one full shutdown (power off completely) and power back on."
+if [[ -t 1 ]]; then
+    printf '\033[1;31mSuccess! Perform one full shutdown (power off completely) and power back on.\033[0m\n'
+else
+    echo "Success! Perform one full shutdown (power off completely) and power back on."
+fi
 echo "To verify later, run: ./install.sh --verify"
 echo "To remove later, run: ./install.sh --uninstall"
