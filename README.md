@@ -2,7 +2,7 @@
 
 > **Release & Upstream Status:** The **V6 release** fixes the RTL8723DE Bluetooth warm-reboot failure and has been hardware-tested and verified on five Linux distributions.
 >
-> <img src="https://cdn.simpleicons.org/omarchy" height="24" valign="middle"/> `Omarchy/Arch (7.3.10)` <img src="https://cdn.simpleicons.org/debian/D70A53" height="24" valign="middle"/> `Debian 13.8 (6.12.122)` <img src="https://cdn.simpleicons.org/fedora/51A2DA" height="24" valign="middle"/> `Fedora 45 (7.3.9)` <img src="https://cdn.simpleicons.org/linuxmint/86BE43" height="24" valign="middle"/> `Mint 22.3 (7.0.0)` <img src="https://cdn.simpleicons.org/zorin/15A6F0" height="24" valign="middle"/> `Zorin OS 18.2`
+> <img src="https://cdn.simpleicons.org/omarchy" height="24" valign="middle"/> `Omarchy/Arch (7.3.10)` . <img src="https://cdn.simpleicons.org/debian/D70A53" height="24" valign="middle"/> `Debian 13.8 (6.12.122)` . <img src="https://cdn.simpleicons.org/fedora/51A2DA" height="24" valign="middle"/> `Fedora 45 (7.3.9)` . <img src="https://cdn.simpleicons.org/linuxmint/86BE43" height="24" valign="middle"/> `Mint 22.3 (7.0.0)` . <img src="https://cdn.simpleicons.org/zorin/15A6F0" height="24" valign="middle"/> `Zorin OS 18.2`
 >
 > **Upstream:** The corresponding `[PATCH bluetooth-next v6]` is currently undergoing maintainer discussion and code review on `linux-bluetooth`. Upstream acceptance and merging are still pending.
 >
