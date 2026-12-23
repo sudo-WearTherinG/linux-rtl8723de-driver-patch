@@ -264,9 +264,12 @@ fi
 rm -rf "${BUILD_DIR}"
 echo ""
 if [[ -t 1 ]]; then
-    printf '\033[1;31mSuccess! Perform one full shutdown (power off completely) and power back on.\033[0m\n'
+    printf '\033[1;31m[Recommended] Shut down your laptop completely, wait 5 seconds, and power it back on\n'
+    printf '              so the RTL8723DE hardware clears any stale stock firmware/PTA state.\033[0m\n'
 else
-    echo "Success! Perform one full shutdown (power off completely) and power back on."
+    echo "[Recommended] Shut down your laptop completely, wait 5 seconds, and power it back on"
+    echo "              so the RTL8723DE hardware clears any stale stock firmware/PTA state."
 fi
+echo ""
 echo "To verify later, run: ./install.sh --verify"
 echo "To remove later, run: ./install.sh --uninstall"
