@@ -1,0 +1,114 @@
+:: [ OS / KERNEL DETAILS. ] ::
+
+penguine@penguine:~/Downloads$ uname -r
+7.0.0-56-generic
+penguine@penguine:~/Downloads$ cat /etc/os-release 
+NAME="Linux Mint"
+VERSION="27 (Adrien)"
+ID=linuxmint
+ID_LIKE="ubuntu debian"
+PRETTY_NAME="Linux Mint 27"
+VERSION_ID="27"
+HOME_URL="https://www.linuxmint.com/"
+SUPPORT_URL="https://forums.linuxmint.com/"
+BUG_REPORT_URL="http://linuxmint-troubleshooting-guide.readthedocs.io/en/latest/"
+PRIVACY_POLICY_URL="https://www.linuxmint.com/"
+VERSION_CODENAME=adrien
+UBUNTU_CODENAME=resolute
+LOGO=ubuntu-logo
+penguine@penguine:~/Downloads$ 
+
+:: [ PATCH INSTALLATION OUTPUT ] ::
+
+penguine@penguine:~/Downloads/Videos$ ./install.sh --install
+==> Fetching matching Linux v7.0 drivers/bluetooth source...
+remote: Sending approximately 3.74 GiB ...
+remote: Counting objects: 51, done
+remote: Finding sources: 100% (51/51)
+remote: Total 51 (delta 0), reused 0 (delta 0)
+Receiving objects: 100% (51/51), 294.16 KiB | 760.00 KiB/s, done.
+remote: Sending approximately 3.74 GiB ...
+remote: Counting objects: 1, done
+remote: Finding sources: 100% (1/1)
+remote: Total 1 (delta 0), reused 0 (delta 0)
+Receiving objects: 100% (1/1), 121 bytes | 121.00 KiB/s, done.
+Updating files: 100% (51/51), done.
+==> Applying rtw8723de-btusb-shutdown.patch to Linux v7.0 (drivers/bluetooth/btusb.c (adapted from btusb_main.c))...
+==> Configuring USB autosuspend exception for 0x0bda:0xb009 (via sysfs)...
+==> Compiling patched Realtek Bluetooth modules for 7.0.0-56-generic...
+make: Entering directory '/usr/src/linux-headers-7.0.0-56-generic'
+make[1]: Entering directory '/tmp/rtw8723de-fix-build/drivers/bluetooth'
+warning: the compiler differs from the one used to build the kernel
+  The kernel was built by: x86_64-linux-gnu-gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+  You are using:           gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+warning: pahole version differs from the one used to build the kernel
+  The kernel was built with: 131
+  You are using:             0
+  CC [M]  btbcm.o
+  CC [M]  btintel.o
+  CC [M]  btmtk.o
+  CC [M]  btrtl.o
+  CC [M]  btusb.o
+  MODPOST Module.symvers
+  CC [M]  btbcm.mod.o
+  CC [M]  .module-common.o
+  CC [M]  btintel.mod.o
+  CC [M]  btmtk.mod.o
+  CC [M]  btrtl.mod.o
+  CC [M]  btusb.mod.o
+  LD [M]  btintel.ko
+  LD [M]  btmtk.ko
+  BTF [M] btintel.ko
+Skipping BTF generation for btintel.ko due to unavailability of vmlinux
+  LD [M]  btbcm.ko
+  BTF [M] btmtk.ko
+Skipping BTF generation for btmtk.ko due to unavailability of vmlinux
+  BTF [M] btbcm.ko
+Skipping BTF generation for btbcm.ko due to unavailability of vmlinux
+  LD [M]  btrtl.ko
+  BTF [M] btrtl.ko
+Skipping BTF generation for btrtl.ko due to unavailability of vmlinux
+  LD [M]  btusb.ko
+  BTF [M] btusb.ko
+Skipping BTF generation for btusb.ko due to unavailability of vmlinux
+make[1]: Leaving directory '/tmp/rtw8723de-fix-build/drivers/bluetooth'
+make: Leaving directory '/usr/src/linux-headers-7.0.0-56-generic'
+==> Installing patched modules to /lib/modules/7.0.0-56-generic/updates...
+==> Updating initramfs for 7.0.0-56-generic...
+update-initramfs: Generating /boot/initrd.img-7.0.0-56-generic
+
+Success! Perform one full shutdown (power off completely) and power back on.
+To verify later, run: ./install.sh --verify
+To remove later, run: ./install.sh --uninstall
+penguine@penguine:~/Downloads/Videos$ 
+
+:: [ PATCH INSTALLATION VERIFICATION ] ::
+
+penguine@penguine:~/Downloads/Videos$ ./install.sh --verify
+==> Checking btusb v6 status for kernel 7.0.0-56-generic...
+[OK] v6 installed and active
+Active module path  : /lib/modules/7.0.0-56-generic/updates/btusb.ko
+Installed srcversion: 8502F26E56B4395ED689237
+Loaded srcversion   : 8502F26E56B4395ED689237
+
+==> Contents of /lib/modules/7.0.0-56-generic/updates:
+total 5208
+drwxr-xr-x 3 root root    4096 Dec 23 15:37 .
+drwxr-xr-x 6 root root    4096 Dec 23 15:37 ..
+-rw-r--r-- 1 root root  804008 Dec 23 15:37 btbcm.ko
+-rw-r--r-- 1 root root 1232192 Dec 23 15:37 btintel.ko
+-rw-r--r-- 1 root root  931576 Dec 23 15:37 btmtk.ko
+-rw-r--r-- 1 root root  908448 Dec 23 15:37 btrtl.ko
+-rw-r--r-- 1 root root 1433640 Dec 23 15:37 btusb.ko
+drwxr-xr-x 2 root root    4096 Dec 23 15:32 rtw88
+penguine@penguine:~/Downloads/Videos$ 
+
+:: [ PATCH UN-INSTALLATION OUTPUT ] ::
+
+penguine@penguine:~/Downloads/Videos$ ./install.sh --uninstall
+Removing patched modules from /lib/modules/7.0.0-56-generic/updates...
+[sudo: authenticate] Password:          
+==> Updating initramfs for 7.0.0-56-generic...
+update-initramfs: Generating /boot/initrd.img-7.0.0-56-generic
+Done. Stock kernel modules restored for 7.0.0-56-generic.
+penguine@penguine:~/Downloads/Videos$ 

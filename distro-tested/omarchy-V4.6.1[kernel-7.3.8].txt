@@ -1,0 +1,105 @@
+:: [ OS / KERNEL DETAILS. ] ::
+
+…/Videos/distro-tested ❯ uname -r
+7.3.8-4-omarchy
+
+…/Videos/distro-tested ❯ cat /etc/os-release 
+NAME="Omarchy"
+PRETTY_NAME="Omarchy"
+ID=omarchy
+ID_LIKE=arch
+BUILD_ID="4.6.1"
+VERSION_ID="4.6.1"
+ANSI_COLOR="38;2;158;206;106"
+HOME_URL="https://omarchy.org/"
+DOCUMENTATION_URL="https://learn.omacom.io/2/the-omarchy-manual"
+SUPPORT_URL="https://discord.gg/tXFUdasqhY"
+BUG_REPORT_URL="https://github.com/omacom/omarchy/issues"
+LOGO=omarchy
+
+…/Videos/distro-tested ❯ 
+
+:: [ PATCH INSTALLATION OUTPUT ] ::
+
+~/Videos ❯ ./install.sh --install
+==> Fetching matching Linux v7.3.8 drivers/bluetooth source...
+remote: Sending approximately 3.72 GiB ...
+remote: Counting objects: 48, done
+remote: Finding sources: 100% (48/48)
+remote: Total 48 (delta 0), reused 6 (delta 0)
+Receiving objects: 100% (48/48), 296.59 KiB | 790.00 KiB/s, done.
+remote: Sending approximately 3.72 GiB ...
+remote: Counting objects: 1, done
+remote: Finding sources: 100% (1/1)
+remote: Total 1 (delta 0), reused 0 (delta 0)
+Receiving objects: 100% (1/1), 121 bytes | 121.00 KiB/s, done.
+Updating files: 100% (48/48), done.
+==> Applying rtw8723de-btusb-shutdown.patch to Linux v7.3.8 (drivers/bluetooth/btusb_main.c)...
+==> Configuring USB autosuspend exception for 0x0bda:0xb009 (via sysfs)...
+==> Compiling patched Realtek Bluetooth modules for 7.3.8-4-omarchy...
+make: Entering directory '/usr/lib/modules/7.3.8-4-omarchy/build'
+make[1]: Entering directory '/tmp/rtw8723de-fix-build/drivers/bluetooth'
+  CC [M]  btbcm.o
+  CC [M]  btintel.o
+  CC [M]  btmtk.o
+  CC [M]  btrtl.o
+  CC [M]  btusb_main.o
+make[3]: 'btusb.mod' is up to date.
+  LD [M]  btusb.o
+  MODPOST Module.symvers
+  CC [M]  btbcm.mod.o
+  CC [M]  .module-common.o
+  CC [M]  btintel.mod.o
+  CC [M]  btmtk.mod.o
+  CC [M]  btrtl.mod.o
+  CC [M]  btusb.mod.o
+  LD [M]  btmtk.ko
+  BTF [M] btmtk.ko
+  LD [M]  btbcm.ko
+  BTF [M] btbcm.ko
+  LD [M]  btintel.ko
+  BTF [M] btintel.ko
+  LD [M]  btrtl.ko
+  LD [M]  btusb.ko
+  BTF [M] btrtl.ko
+  BTF [M] btusb.ko
+make[1]: Leaving directory '/tmp/rtw8723de-fix-build/drivers/bluetooth'
+make: Leaving directory '/usr/lib/modules/7.3.8-4-omarchy/build'
+==> Installing patched modules to /lib/modules/7.3.8-4-omarchy/updates...
+[sudo] password for penguine: 
+
+Success! Perform one full shutdown (power off completely) and power back on.
+To verify later, run: ./install.sh --verify
+To remove later, run: ./install.sh --uninstall
+
+~/Videos ❯ 
+
+:: [ PATCH INSTALLATION VERIFICATION ] ::
+
+~/Videos ❯ ./install.sh --verify
+==> Checking btusb v6 status for kernel 7.3.8-4-omarchy...
+[OK] v6 installed and active
+Active module path  : /lib/modules/7.3.8-4-omarchy/updates/btusb.ko
+Installed srcversion: FBBA4C3ED405198F05B407C
+Loaded srcversion   : FBBA4C3ED405198F05B407C
+
+==> Contents of /lib/modules/7.3.8-4-omarchy/updates:
+total 5576
+drwxr-xr-x 1 root root      94 Dec 20 03:42 .
+drwxr-xr-x 1 root root     556 Dec 20 03:42 ..
+-rw-r--r-- 1 root root  824232 Dec 20 03:39 btbcm.ko
+-rw-r--r-- 1 root root 1383816 Dec 20 03:39 btintel.ko
+-rw-r--r-- 1 root root  993216 Dec 20 03:39 btmtk.ko
+-rw-r--r-- 1 root root  964752 Dec 20 03:39 btrtl.ko
+-rw-r--r-- 1 root root 1533048 Dec 20 03:39 btusb.ko
+drwxr-xr-x 1 root root     890 Dec 20 03:42 rtw88
+
+~/Videos ❯ 
+
+:: [ PATCH UN-INSTALLATION OUTPUT ] ::
+
+~/Videos ❯ ./install.sh --uninstall
+Removing patched modules from /lib/modules/7.3.10-1-omarchy/updates...
+Done. Stock kernel modules restored for 7.3.10-1-omarchy.
+
+~/Videos ❯
